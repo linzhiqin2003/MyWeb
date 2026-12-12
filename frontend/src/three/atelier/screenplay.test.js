@@ -34,11 +34,13 @@ test('tied elements are deterministic yet vary with question and deck, offline d
 
 test('final pick prefetch, Undo, stale transports, slow/fast reveal, restart, navigation and journal', async t => {
   const storage = new Map(), requests = [], commits = [], drama = []
-  let events, state
+  let events, state, onEngine
+  const engineBooted = new Promise(resolve => { onEngine = resolve })
   globalThis.window = { addEventListener() {}, removeEventListener() {} }
   globalThis.localStorage = { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) }
   globalThis.makeEngine = (_, __, handlers) => {
     events = handlers
+    onEngine()
     return new Proxy({ placeCard: () => true, setDrama: mode => drama.push(mode) }, { get: (o, k) => o[k] || (() => {}) })
   }
   t.mock.method(api, 'getCards', async () => ({ data: cards }))
@@ -62,6 +64,7 @@ test('final pick prefetch, Undo, stale transports, slow/fast reveal, restart, na
     delete globalThis.localStorage
     delete globalThis.makeEngine
   })
+  await engineBooted
   events.ready(false)
   await flush()
   assert.equal(state.phase, 'question')
@@ -129,4 +132,27 @@ test('final pick prefetch, Undo, stale transports, slow/fast reveal, restart, na
   await flush()
   assert.equal(commits.length, 2)
   assert.equal(state.result, null)
+})
+
+// Regression: 2026-12-12 mobile /tarot entry froze on homepage while three-vendor downloaded.
+// Dynamic engine import must abort cleanly if unmounted before chunk resolves.
+test('unmounting before async atelierEngine resolves never boots a WebGL engine', async t => {
+  let booted = 0
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.localStorage = { getItem: () => null, setItem() {} }
+  globalThis.makeEngine = () => { booted++; return new Proxy({}, { get: () => () => {} }) }
+  t.mock.method(api, 'getCards', async () => ({ data: cards }))
+  t.mock.method(api, 'getSpreads', async () => ({ data: [spread] }))
+  const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode() {}, nextSibling() {} })
+  const app = renderer.createApp({
+    setup() { useTarotAtelier({ initialStation: 'overview' }, {}, {}); return () => null },
+  })
+  app.provide(routerKey, {})
+  app.mount({})
+  app.unmount()
+  await flush()
+  delete globalThis.window
+  delete globalThis.localStorage
+  delete globalThis.makeEngine
+  assert.equal(booted, 0)
 })

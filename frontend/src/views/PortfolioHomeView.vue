@@ -143,9 +143,16 @@ function placeHub () {
 }
 
 let closeTimer = null
+const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches
 const openHub = () => { clearTimeout(closeTimer); hubOpen.value = true }
 // 关闭留 260ms 缓冲，鼠标在人物与分身之间移动时不会闪断
 const closeHub = () => { closeTimer = setTimeout(() => { hubOpen.value = false }, 260) }
+const onHubEnter = () => { if (canHover()) openHub() }
+const onHubLeave = () => { if (canHover()) closeHub() }
+const onHubFocusIn = (e) => { if (e.target?.matches?.(':focus-visible')) openHub() }
+const onHubFocusOut = (e) => { if (canHover() || !hubEl.value?.contains(e.relatedTarget)) closeHub() }
+const toggleHub = () => { clearTimeout(closeTimer); hubOpen.value = !hubOpen.value }
+const dismissHub = () => { clearTimeout(closeTimer); hubOpen.value = false }
 
 let typeTimer = null
 function typewriter () {
@@ -218,7 +225,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="stage" ref="stageEl" :class="{ 'hub-open': hubOpen }">
+  <div class="stage" ref="stageEl" :class="{ 'hub-open': hubOpen }" @click="dismissHub">
     <div class="cloud-back"></div>
     <div class="band band-high"></div>
     <div class="band band-low"></div>
@@ -237,15 +244,22 @@ onUnmounted(() => {
 
     <div
       class="hub" ref="hubEl"
-      @mouseenter="openHub" @mouseleave="closeHub"
-      @focusin="openHub" @focusout="closeHub"
+      @mouseenter="onHubEnter" @mouseleave="onHubLeave"
+      @focusin="onHubFocusIn" @focusout="onHubFocusOut"
     >
-      <div class="hero-sprite" ref="spriteEl"></div>
+      <div
+        class="hero-sprite" ref="spriteEl"
+        role="button" tabindex="0" aria-label="展开站点模块" :aria-expanded="hubOpen"
+        @click.stop="toggleHub"
+        @keydown.enter.prevent="toggleHub"
+        @keydown.space.prevent="toggleHub"
+      ></div>
       <div class="modules">
         <router-link
           v-for="m in MODULES" :key="m.to"
           class="mod" :to="m.to"
-          :style="{ '--dx': m.dx + 'px', '--dy': m.dy + 'px' }"
+          :style="{ '--dx-d': m.dx + 'px', '--dy-d': m.dy + 'px' }"
+          @click.stop
         >
           <span class="mod-sprite" :class="m.cls"></span>
           <span class="mod-label">{{ m.label }}</span>
@@ -292,7 +306,7 @@ onUnmounted(() => {
   --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --sans:"Noto Sans SC","Inter",system-ui,sans-serif;
 
-  position:relative; height:100vh; min-height:600px; overflow:hidden;
+  position:relative; height:100vh; height:100dvh; min-height:520px; overflow:hidden;
   font-family:var(--sans); color:var(--ink);
   background:linear-gradient(180deg,var(--sky-1) 0%,var(--sky-2) 46%,var(--sky-3) 100%);
 }
@@ -452,9 +466,15 @@ onUnmounted(() => {
 @keyframes breathe{
   0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.988)}
 }
-.hero-sprite:hover{
+.hub-open .hero-sprite{
   background-position:calc(-2 * var(--h) * var(--fw) / var(--fh)) 0 !important;
   animation:breathe 3.8s ease-in-out infinite;
+}
+@media (hover: hover){
+  .hero-sprite:hover{
+    background-position:calc(-2 * var(--h) * var(--fw) / var(--fh)) 0 !important;
+    animation:breathe 3.8s ease-in-out infinite;
+  }
 }
 .ground{
   position:absolute; left:50%; z-index:2;
@@ -475,6 +495,7 @@ onUnmounted(() => {
    用动作说明模块，比挂四个文字标签直观。 */
 .modules{ position:absolute; inset:0; pointer-events:none }
 .mod{
+  --dx:var(--dx-d); --dy:var(--dy-d);
   position:absolute; left:50%; bottom:14px;
   display:flex; flex-direction:column; align-items:center; gap:6px;
   text-decoration:none; white-space:nowrap;
@@ -542,17 +563,31 @@ onUnmounted(() => {
   font-family:var(--mono); font-size:11px; letter-spacing:.16em;
   color:var(--muted); text-transform:uppercase;
 }
-.bar.top{ top:0; border-bottom:1px solid rgba(120,150,180,.14) }
-.bar.bottom{ bottom:0; border-top:1px solid rgba(120,150,180,.14) }
-.bar nav{ display:flex; gap:26px }
-.bar a{ color:var(--muted); text-decoration:none; transition:color .18s }
-.bar a:hover{ color:var(--ink) }
+.bar.top{
+  top:0; border-bottom:1px solid rgba(120,150,180,.14);
+  padding-top:env(safe-area-inset-top, 0px);
+  height:calc(var(--hero-bar) + env(safe-area-inset-top, 0px));
+}
+.bar.bottom{
+  bottom:0; border-top:1px solid rgba(120,150,180,.14);
+  padding-bottom:env(safe-area-inset-bottom, 0px);
+  height:calc(var(--hero-bar) + env(safe-area-inset-bottom, 0px));
+}
+.bar nav{ display:flex; align-items:center; gap:26px }
+.bar a{
+  color:var(--muted); text-decoration:none; transition:color .18s;
+  -webkit-tap-highlight-color:transparent;
+}
+.bar a:active{ color:var(--ink) }
+@media (hover: hover){
+  .bar a:hover{ color:var(--ink) }
+}
 .slate{ display:flex; gap:22px }
 .slate b{ font-weight:400; color:var(--ink-soft) }
 
 /* 滚动提示：一条细线里有个缓慢下滑的点，不用脉冲呼吸灯 */
 .scroll{
-  position:absolute; left:50%; bottom:calc(var(--hero-bar) + 26px);
+  position:absolute; left:50%; bottom:calc(var(--hero-bar) + env(safe-area-inset-bottom, 0px) + 22px);
   transform:translateX(-50%);
   width:1px; height:46px; background:rgba(120,150,180,.28); z-index:4;
 }
@@ -568,11 +603,34 @@ onUnmounted(() => {
 }
 
 @media (max-width:640px){
-  .stage{ --hero-bar:38px }
+  .stage{ --hero-bar:46px }
+  .bar{ padding:0 14px; font-size:11px; letter-spacing:.1em }
+  .bar.bottom{
+    height:calc(36px + env(safe-area-inset-bottom, 0px));
+    padding-bottom:env(safe-area-inset-bottom, 0px);
+  }
+  .bar nav{ gap:2px }
+  .bar.top a{
+    min-height:44px; min-width:40px; padding:0 6px;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
   .hero-sprite{ --h:96px }
+  .hub-open .center{ opacity:.08 }
+  .hub{ width:min(360px, 100vw); margin-left:calc(min(360px, 100vw) * -0.5); height:270px }
+  .mod-sprite{ --h:72px }
+  .mod-label{ font-size:11px; letter-spacing:.06em }
+  .mod:nth-child(1){ --dx:calc(-1 * clamp(86px, 26vw, 114px)); --dy:-106px }
+  .mod:nth-child(2){ --dx:clamp(86px, 26vw, 114px); --dy:-106px }
+  .mod:nth-child(3){ --dx:calc(-1 * clamp(92px, 28vw, 122px)); --dy:10px }
+  .mod:nth-child(4){ --dx:clamp(92px, 28vw, 122px); --dy:10px }
   .slate{ gap:12px }
   .slate .hide-sm{ display:none }
-  .bar nav{ gap:16px }
+}
+@media (max-width:374px){
+  .bar{ padding:0 10px; font-size:10px; letter-spacing:.05em }
+  .bar nav{ gap:0 }
+  .bar.top a{ min-width:34px; padding:0 4px }
+  .mod-sprite{ --h:64px }
 }
 @media (prefers-reduced-motion:reduce){
   .word{ animation-duration:.001s; animation-iteration-count:1; opacity:.34;

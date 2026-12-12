@@ -1,6 +1,5 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, provide, reactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { createAtelierEngine } from '../three/atelier/atelierEngine.js'
 import { buildReadingStory } from '../three/atelier/storyScript.js'
 import { recommendSpread, spreadWhisper } from '../three/atelier/spreadRecommend.js'
 import { commitTarotReading, consultTarotOracle, offlineScreenplay, loadDailyOracle, loadTarotCatalog } from './useTarotData.js'
@@ -522,22 +521,30 @@ export function useTarotAtelier(props, root, canvas) {
       if (s.ready && (s.station === 'codex' || pendingReplay)) enter()
     })
     function fallback(error) {
+      if (!alive) return
       console.warn('ARCANA WebGL', error)
       engine = null
       s.fallback = s.ready = true
       s.stage = 'fallback'
       enter()
     }
-    try {
-      engine = createAtelierEngine(root.value, canvas.value, {
-        ready(muted) { s.ready = true; s.muted = muted; s.stage = '0'; enter() },
-        streamed(ok) { s.stage = ok ? '1' : 'partial' },
-        ceremonyDone, revealed, cycleSpread,
-        ceremonyCue: kind => { s.cue = kind },
-        pause: value => { s.paused = value },
-        select, hover: id => { s.hover = id }, error: fallback,
-      }, s.station)
-    } catch (error) { fallback(error) }
+    // Load Three.js and the WebGL engine after the route mounts so tapping
+    // /tarot on mobile immediately shows the midnight curtain instead of
+    // freezing on the previous page while three-vendor downloads.
+    import('../three/atelier/atelierEngine.js').then(({ createAtelierEngine }) => {
+      if (!alive) return
+      try {
+        engine = createAtelierEngine(root.value, canvas.value, {
+          ready(muted) { if (!alive) return; s.ready = true; s.muted = muted; s.stage = '0'; enter() },
+          streamed(ok) { if (alive) s.stage = ok ? '1' : 'partial' },
+          ceremonyDone, revealed, cycleSpread,
+          ceremonyCue: kind => { s.cue = kind },
+          pause: value => { s.paused = value },
+          select, hover: id => { s.hover = id }, error: fallback,
+        }, s.station)
+        if (s.spreads.length) engine.setSpreads(s.spreads)
+      } catch (error) { fallback(error) }
+    }).catch(fallback)
   })
 
   onBeforeUnmount(() => {

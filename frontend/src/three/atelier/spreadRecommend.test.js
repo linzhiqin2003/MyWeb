@@ -47,11 +47,13 @@ test('the twelve whispers are distinct, single sentences without product jargon'
 test('manual cycle and index survive editing, IME guards, blank launch and ritual verdict commit', async t => {
   const { api, useTarotAtelier, data, close } = await loadAtelierFixture()
   const storage = new Map(), handlers = {}
-  let events, s, draw, commit
+  let events, s, draw, commit, onEngine
+  const engineBooted = new Promise(resolve => { onEngine = resolve })
   globalThis.window = { addEventListener(key, fn) { handlers[key] = fn }, removeEventListener() {} }
   globalThis.localStorage = { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) }
   globalThis.makeEngine = (_, __, callbacks) => {
     events = callbacks
+    onEngine()
     return new Proxy({ placeCard: () => true }, { get: (o, key) => o[key] || (() => {}) })
   }
   t.mock.method(api, 'getCards', async () => ({ data: cards }))
@@ -77,6 +79,7 @@ test('manual cycle and index survive editing, IME guards, blank launch and ritua
     delete globalThis.makeEngine
     await close()
   })
+  await engineBooted
   events.ready(false)
   await flush()
   assert.equal(s.phase, 'question')

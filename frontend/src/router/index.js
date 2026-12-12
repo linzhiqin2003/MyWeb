@@ -223,4 +223,19 @@ router.beforeEach(async (to, from, next) => {
   next()
 })
 
+// Recover cleanly if a browser holds a stale cached index.html whose hashed
+// lazy chunk was replaced by a newer deploy (common on iOS Safari tabs).
+router.onError((error, to) => {
+  const msg = String(error?.message || error || '')
+  if (!/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) {
+    return
+  }
+  const key = 'router_chunk_reload:' + (to?.fullPath || window.location.pathname)
+  try {
+    if (sessionStorage.getItem(key)) return
+    sessionStorage.setItem(key, '1')
+  } catch { /* private browsing */ }
+  window.location.assign(to?.fullPath || window.location.href)
+})
+
 export default router
