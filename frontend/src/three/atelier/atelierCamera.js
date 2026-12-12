@@ -8,7 +8,7 @@ const shots = {
   ritual: [[0, 2.12, 1.56, 0, 1.04, -0.14, 53], [0, 1.88, 0.74, 0, 0.94, -0.18, 90]],
   daily: [[-1.48, 1.72, -0.02, -1.93, 1.44, -1.46, 38], [-1.53, 1.73, -0.16, -1.91, 1.34, -1.38, 51]],
   yesno: [[1.43, 1.68, -0.18, 1.87, 1.34, -1.80, 36], [1.58, 1.67, -0.05, 1.99, 1.15, -1.78, 56]],
-  codex: [[0, 1.63, -0.58, 0.1, 1.56, -2.1, 42], [0, 1.7, -0.62, 0, 1.54, -2, 62]],
+  codex: [[0, 1.63, -0.58, 0, 1.56, -2.1, 42], [0, 1.7, -0.62, 0, 1.54, -2, 62]],
   journal: [[0.98, 1.92, 0.59, 2.18, 0.94, 0.47, 41], [0.93, 2, 0.58, 2.18, 0.72, 0.25, 64]],
 }
 
@@ -22,6 +22,8 @@ export function createAtelierCamera(camera, pointer) {
   let preview = false, deck = null, width = 0, height = 0, dialogue = 0, safe = 0
   let elapsed = 0, initialFov = 0, initialOffset = 0, offset = 0
 
+  let stationDeck, freeLook = false
+  const frame = { fanTop: 0, side: 0, bottom: 0 }
   let shotTime = 0, shotIndex = -1, finale = false
   let fromX = 0, fromPush = 0, x = 0, push = 0
 
@@ -51,7 +53,7 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   function setDialogueBounds(bounds) {
-    dialogue = bounds?.height > 0 ? bounds.top : 0
+    dialogue = bounds?.top || 0
     safe = bounds?.safe || 0
     if (deck) frameStory(deck, width, height, false, preview)
   }
@@ -90,15 +92,15 @@ export function createAtelierCamera(camera, pointer) {
 
   function establish() {
     intro = true
-    if (mobile) goal.set(-0.46, 1.65, 1.48)
+    if (mobile) goal.set(-0.12, 1.86, 1.18)
     else goal.set(-0.20, 1.95, 1.58)
-    pitch = mobile ? -0.49 : -0.48
-    yaw = mobile ? 0.45 : 0.06
-    fov = mobile ? 62 : 54
+    pitch = mobile ? -0.45 : -0.425
+    yaw = mobile ? -0.075 : -0.096
+    fov = mobile ? 62 : 49
   }
 
   function focus(next, isMobile, wideSpread = dense) {
-    intro = false
+    intro = freeLook = false
     deck = null
     x = push = 0
     setStoryBeat(null)
@@ -134,9 +136,36 @@ export function createAtelierCamera(camera, pointer) {
     }
   }
 
+  function frameStation(a) {
+    // Compute a lens for the current pose, without feeding the clamped lens
+    // back into the dolly. Unconstrained navigation still owns free look.
+    live.begin(camera.position, camera.quaternion, false)
+    const fanSlope = stationDeck.includeStationBounds(live)
+    const bounds = live.result
+    // During a cut from behind another station its subject may still be
+    // behind the near plane. Do not open the lens to 180 degrees.
+    if (bounds.maxX > 2 || bounds.maxY > 2 || bounds.minY < -2 || !Number.isFinite(bounds.minY)) return false
+    const top = dialogue || height
+    solveStoryFrame(bounds, width, height, top, safe, solution)
+    const target = Math.max(fov, solution.fov)
+    const lens = MathUtils.lerp(camera.fov, target, a)
+    const centered = station === 'ritual' || station === 'overview' ? 0 : solution.offset
+    constrainFrame(bounds, width, height, top, safe, lens, MathUtils.lerp(offset, centered, a), limited)
+    camera.fov = limited.fov
+    offset = limited.offset
+    camera.setViewOffset(width, height, 0, offset, width, height)
+    const f = height / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)))
+    const center = height / 2 - offset
+    frame.fanTop = fanSlope == null ? 0 : center - f * fanSlope
+    frame.side = width / 2 - f * bounds.maxX
+    frame.bottom = top - (center - f * bounds.minY)
+    return true
+  }
+
   function tick(dt, reduced) {
     if (deck) return storyTick(dt, reduced)
     if (station === 'overview' && keys.size) {
+      freeLook = true
       const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
       const z = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
       motionDelta(x, z, yaw, dt * 1.6, delta)
@@ -148,6 +177,7 @@ export function createAtelierCamera(camera, pointer) {
     const a = reduced ? 1 : dampAlpha(speed, dt)
     camera.position.lerp(goal, a)
     camera.quaternion.slerp(orientation.setFromEuler(angles), a)
+    if (mobile && !freeLook && stationDeck && frameStation(a)) return
     // Carry the shifted optical centre through the cut to consecration.
     if (camera.view?.enabled) {
       offset *= 1 - a
@@ -163,9 +193,15 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   return {
-    tick, focus, establish, frameStory, setStoryBeat, setDialogueBounds, keys,
+    tick, focus, establish, frameStory, setStoryBeat, setDialogueBounds, keys, frame,
+    setViewport(cards, w, h) {
+      stationDeck = cards
+      width = w
+      height = h
+    },
     framePreview(cards, w, h) { frameStory(cards, w, h, false, true) },
     drag(x, y) {
+      freeLook = true
       yaw += x * 0.004
       pitch = Math.max(-1.32, Math.min(1.12, pitch + y * 0.004))
     },

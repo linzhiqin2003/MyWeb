@@ -7,7 +7,7 @@ import { dampAlpha } from './navigation.js'
 import { tableSlots, previewSlots, previewEnvelope, prepareStoryEnvelope, storySlots, poseStoryCard } from './storyFraming.js'
 import { createPreviewMorph } from './previewMorph.js'
 import { createDeckEffects } from './deckEffects.js'
-import { CROSS_SLIDE, FLIP_TIME, orbitPhase, ORBIT_START } from './ceremony.js'
+import { CROSS_SLIDE, FLIP_TIME, orbitPhase, SPLIT_START, ORBIT_START } from './ceremony.js'
 
 const { smootherstep } = T.MathUtils
 const PI = Math.PI
@@ -161,7 +161,7 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     }
     if (station === 'daily') singleTarget = [-1.91, 1.52, -1.38, 0.29, mobile ? 1.22 : 1.38]
     if (station === 'yesno') singleTarget = mobile ? [1.86, 1.13, -1.55, -0.22, 1.06] : [1.56, 1.37, -1.67, -0.21, 1.34]
-    if (station === 'codex') singleTarget = mobile ? [0, 1.82, -2.01, 0, 1.75] : [-0.24, 1.57, -1.96, 0, 2.1]
+    if (station === 'codex') singleTarget = mobile ? [0, 1.82, -2.01, 0, 1.75] : [0, 1.57, -1.96, 0, 2.02]
   }
 
   function faceUp(item, card, reversed, animated) {
@@ -388,6 +388,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     const time = (ceremony ? ceremony.time : shuffle) - ORBIT_START
     const radius = mobile ? 0.325 : 0.49
     const phaseAngle = orbitPhase(time, mobile)
+    const cutTime = time + ORBIT_START
+    const split = smootherstep(cutTime, SPLIT_START, 2.36) * (1 - smootherstep(cutTime, 2.68, ORBIT_START))
+    const packet = Math.ceil(arc.length / 2)
     if (orbit && !ceremony) shuffle += dt
     if (orbit && !reduced && dt > 0) {
       // Angular speed through the orbit and the representative outer edge
@@ -405,12 +408,18 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       let x = f.x, y = f.y + lift * 0.045, z = f.z, angle = f.rotY, scale = f.scale
       if (i === hover) live.hover = hoverPoint.set(x, y, z)
       tmp.rotation.set(f.rotX + lift * 0.19, angle, PI, 'YXZ')
-      if (orbit && !reduced) {
+      if (orbit && !reduced && time < 0) {
+        // Preserve each packet's thickness and the original instance order.
+        const sign = i < packet ? -1 : 1
+        x = sign * split * (mobile ? 0.166 : 0.22)
+        y = 0.825 + i * 0.004 + split * (0.094 + sign * 0.026)
+        z = 0.07 + sign * split * 0.046
+        scale = 0.78
+        tmp.rotation.set(0, -sign * 0.17 * split, PI, 'YXZ')
+      } else if (orbit && !reduced) {
         const theta = 2 * PI * i / arc.length + phaseAngle
         const wave = smootherstep(time, i * 0.012, 0.42)
-        const settle = time < 0
-          ? 1 - smootherstep(time + ORBIT_START, 0.16 + i * 0.009, 0.83)
-          : smootherstep(time, 1.3 + 0.14 * i / arc.length, 1.75)
+        const settle = smootherstep(time, 1.3 + 0.14 * i / arc.length, 1.75)
         const side = Math.sin(theta) * radius
         x = mix(mix(0, radius * Math.cos(theta), wave), x, settle)
         y = mix(mix(0.825 + i * 0.004, 1.10 - side * Math.sin(0.175), wave), y, settle)
@@ -567,12 +576,13 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     const reading = phase === 'reading'
     const table = station === 'overview' || station === 'ritual' || reading
     const idle = !phase || phase === 'select' || phase === 'question'
-    if (gathering && (reduced || (ceremony ? ceremony.time : shuffle) >= ORBIT_START)) {
+    if (gathering && (reduced || (ceremony ? ceremony.time : shuffle) >= SPLIT_START)) {
       gathering = false
       fx.trace(0)
       fx.layout(spread, slots)
       back.emissive.setScalar(0.28)
     }
+    const showSlots = phase !== 'shuffle' || (ceremony ? ceremony.time : shuffle) >= ORBIT_START
     const previewing = station === 'ritual' && (idle || gathering)
     if (reading) {
       entryTime = reduced ? 0.78 : Math.min(0.78, entryTime + dt)
@@ -613,14 +623,14 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
           pickables[picks++] = item.mesh
         }
       }
-      if (!idle && !gathering && i < slots.length) {
+      if (!idle && !gathering && showSlots && i < slots.length) {
         fx.slot(i, slots[i], story[i], entry, reading ? spotlight === i : count === i,
           i < count, spotWeights[i], resonance, dt, reduced)
       }
     }
     live.mesh = pool[reading ? spotlight : focusIndex]?.mesh || null
     if (previewing) fx.tick(clock, morph.visible, 0, morph.opacity, null)
-    else fx.tick(clock, table && !idle, resonance, reading ? (ceremony?.fx.draw ?? 1) * 0.52 : 0.76, live.mesh)
+    else fx.tick(clock, table && !idle && showSlots, resonance, reading ? (ceremony?.fx.draw ?? 1) * 0.52 : 0.76, live.mesh)
     live.weight = reading ? spotWeights[spotlight] || 0 : phase === 'reveal' && live.mesh
       ? smootherstep(pool[focusIndex].t, 0.50, 0.82) : 0
     shade.visible = shade.count > 0
@@ -666,6 +676,25 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       if (!previews.size) previews.set(preview, previewSlots(preview, mobile, phone))
       return union ??= previewEnvelope(previews.values(), phone)
     },
+    includeStationBounds(bounds) {
+      let fanTop = null
+      if (fan.visible) {
+        this.includePreviewBounds(bounds)
+        fanTop = bounds.result.maxY
+      }
+      if (station === 'overview' || station === 'ritual') {
+        bounds.box(-0.39, 1.02, -1.85, 0.39, 1.68, -1)
+        this.includeCards(bounds)
+        if (returning) bounds.card(returning.mesh)
+      }
+      if (single.mesh.visible) bounds.card(single.mesh)
+      // Physical extents of the instrument, active drawer, or open book.
+      if (station === 'daily') bounds.box(-2.52, 0.98, -2.21, -1.58, 2.03, -1.49)
+      if (station === 'yesno') bounds.box(1.66, 0.98, -2.16, 2.44, 1.76, -1.82)
+      if (station === 'codex') bounds.box(-0.23, 1.49, -3.32, 0.23, 1.83, -2.62)
+      if (station === 'journal') bounds.box(1.82, 0.69, -0.16, 2.46, 1.11, 0.66)
+      return fanTop
+    },
     includePreviewBounds(bounds) {
       for (let i = 0; i < fan.count; i++) {
         fan.getMatrixAt(i, instance)
@@ -685,6 +714,10 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       }
       return envelope
     },
+    get codexPose() {
+      if (single.action === 'inspect') return single.mesh.position.z < -2.52 ? 'drawer' : 'lifting'
+      return Math.cos(yaw) * Math.cos(pitch) >= 0 ? 'front' : 'back'
+    },
     get dealt() { return dealt },
     get unveiled() { return unveiled },
     includeCards(bounds) {
@@ -702,6 +735,16 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     setDailyCard: setSingle, setYesNoCard: setSingle, setCodexCard: setSingle,
     preload(card) { if (card?.img) cache.getFace(card.img) },
     triggerShuffle() { shuffle = 0 },
+    settleShuffle() {
+      shuffle = hover = -1
+      gathering = false
+      morph.clear()
+      lifts.fill(0)
+      back.emissive.setScalar(0.28)
+      fx.layout(spread, slots)
+      fx.trace(0)
+      tick(0, true)
+    },
     availableIndex() {
       for (let i = 0; i < arc.length; i++) if (!sources[i]) return i
       return -1

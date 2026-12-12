@@ -5,11 +5,11 @@ import { Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { storySlots, storyEye, storyEnvelope, poseStoryCard, solveStoryFrame } from './storyFraming.js'
 
 const { spreads } = JSON.parse(readFileSync(new URL('../../data/tarotFallback.json', import.meta.url)))
-const screens = [[1280, 800], [1440, 900], [768, 1024], [390, 844], [320, 568]]
+const screens = [[1280, 800], [1440, 900], [768, 1024], [390, 844], [390, 700], [320, 568]]
 const corner = new Vector3()
 const mesh = new Object3D()
 
-test('60 story compositions keep opening, ensemble and all 241 lift samples inside the safe stage', () => {
+test('72 story compositions keep opening, ensemble and all 241 lift samples inside the safe stage', () => {
   assert.equal(spreads.length, 12)
   for (const [w, h] of screens) {
     const phone = w < 500, eye = storyEye[Number(phone)]
@@ -20,7 +20,7 @@ test('60 story compositions keep opening, ensemble and all 241 lift samples insi
     for (const spread of spreads) {
       const slots = storySlots(spread, phone)
       const envelope = storyEnvelope(slots, phone)
-      for (const d of [0, h - (phone ? 234 : 229)]) {
+      for (const d of [0, h - (phone ? 262 : 229)]) {
         const top = d || h - (phone ? 182 : 218)
         const frame = solveStoryFrame(envelope, w, h, d)
         camera.fov = frame.fov
@@ -30,7 +30,7 @@ test('60 story compositions keep opening, ensemble and all 241 lift samples insi
           corner.project(camera)
           assert.ok((1 - Math.abs(corner.x)) * w / 2 >= 16, description)
           const py = (1 - corner.y) * h / 2
-          assert.ok(py >= frame.top - 0.01 && top - py >= 18, description)
+          assert.ok(py >= frame.top - 0.01 && top - py >= 20, description)
           assert.ok(Math.abs(corner.z) < 1, description)
         }
         for (let i = 0; i < 8; i++) {

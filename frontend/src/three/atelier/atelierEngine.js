@@ -10,7 +10,6 @@ import armillaryUrl from '../../assets/tarot-atelier/station-armillary.glb?url'
 import cabinetUrl from '../../assets/tarot-atelier/station-cabinet.glb?url'
 import scaleUrl from '../../assets/tarot-atelier/station-scale.glb?url'
 import lecternUrl from '../../assets/tarot-atelier/station-lectern.glb?url'
-import { createAtelierAudio } from './audio.js'
 import { createTarotMaster } from './tarotMaster3D.js'
 import { createStations } from './stations3D.js'
 import { createCardDeck } from './cardDeck3D.js'
@@ -72,7 +71,7 @@ function release(roots, extra = []) {
   }
 }
 
-export function createAtelierEngine(root, canvas, events, initialStation) {
+export function createAtelierEngine(root, canvas, events, initialStation, audio) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.ACESFilmicToneMapping
@@ -85,7 +84,6 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
   const camera = new T.PerspectiveCamera(50, 1, 0.035, 19)
   const pointer = new T.Vector2(), ray = new T.Raycaster(), hits = []
   const rail = createAtelierCamera(camera, pointer)
-  const audio = createAtelierAudio()
   const stations = createStations(scene, refreshShadows)
   const governor = new QualityGovernor()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -113,6 +111,11 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     },
     ceremonyCue(kind) {
       events.ceremonyCue(kind)
+      if (kind === 'split') {
+        master.setPose('split')
+        master.triggerGlassesGlint()
+        audio.playDealCard()
+      }
       if (kind !== 'orbit') return
       rail.focus('ritual', mobile)
       master.setPose('conduct')
@@ -122,6 +125,7 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
       }
     },
   })
+  let lastFanTop = 0, shuffleFrame = 0
   let linkedCard = -1, spreads = [], hoverStation = '', lastBrass = -Infinity
   let scroll = 0, lastWheel = -Infinity, wheeled = false
   const listening = () => station === 'ritual' && (ceremony.phase === 'question' || ceremony.phase === 'select')
@@ -143,10 +147,11 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     width = root.clientWidth
     height = root.clientHeight
     camera.aspect = width / height
-    mobile = width < 768 || camera.aspect < 0.85
+    mobile = width < 768 || camera.aspect <= 0.85
     camera.updateProjectionMatrix()
     quality()
     deck?.layout(mobile, width < 500)
+    rail.setViewport(deck, width, height)
     if (listening()) rail.framePreview(deck, width, height)
     else if (reading) rail.frameStory(deck, width, height)
     else if (ceremony.phase === 'shuffle' && ceremony.time < ORBIT_START && !reduced.matches) {
@@ -175,7 +180,12 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     const still = reduced.matches
     if (governor.sample(elapsed)) quality()
     const before = ceremony.time
-    ceremony.tick(dt, still)
+    // Sample the scripted poses on the visible clock. Capping a long frame
+    // here would stretch the score, whereas spring integration needs the cap.
+    const shuffling = ceremony.phase === 'shuffle'
+    const scoreDelta = shuffling && shuffleFrame ? Math.max(0, now - shuffleFrame) / 1000 : dt
+    if (shuffling) shuffleFrame = Math.max(shuffleFrame, now)
+    ceremony.tick(scoreDelta, still)
     if (ceremony.phase === 'shuffle') {
       if (ceremony.time >= 0.32) deck.storyBounds(width, true)
       if (before < 0.16 && ceremony.time >= 0.16 && !still) {
@@ -190,7 +200,12 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     }
     if (nodDelay > 0 && (nodDelay -= dt) <= 0) master.triggerNod()
     deck.tick(dt, still)
+    if (station === 'codex' && stats.codexPose !== deck.codexPose) stats.codexPose = deck.codexPose
     rail.tick(dt, still)
+    if (mobile && ceremony.phase === 'pick') {
+      const top = Math.floor(rail.frame.fanTop)
+      if (lastFanTop !== top) root.style.setProperty('--fan-top', (lastFanTop = top) + 'px')
+    }
     glance = Math.max(0, glance - dt)
     const live = deck.live
     if (reading) master.directGaze(dt, live.mesh?.position, deck.positionAt(linkedCard), camera.position, still)
@@ -215,9 +230,8 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
   function visibility() {
     cancelAnimationFrame(raf)
     rail.keys.clear()
-    previous = 0
-    audio.setPaused(lost || document.hidden)
-    events.pause(lost || document.hidden)
+    previous = shuffleFrame = 0
+    events.contextLost(lost)
     if (!disposed && !lost && !document.hidden && deck) raf = requestAnimationFrame(tick)
   }
 
@@ -242,13 +256,14 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     stations.reset()
     master?.setSpeaking(false)
     master?.setLookTarget(null)
-    rail.setDialogueBounds(null)
+    pressed = spinning = false
   }
   function setStation(next) {
     resetCeremony()
     station = next
     hoverStation = ''
     stats.station = next
+    delete stats.codexPose
     pointer.set(0, 0)
     rail.focus(station, mobile, false)
     deck?.setStation(next, mobile, width < 500)
@@ -295,7 +310,7 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     canvas.style.cursor = station === 'overview' ? 'grab' : 'default'
   }
   function down(e) {
-    if (!e.isPrimary || e.button !== 0) return
+    if (!e.isPrimary || e.button !== 0 || e.target !== canvas) return
     pressed = true
     moved = false
     startX = lastX = e.clientX
@@ -330,7 +345,7 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
       events.cycleSpread(dx < 0 ? 1 : -1)
       return
     }
-    if (moved) return
+    if (moved || Math.hypot(dx, dy) > 5) return
     const item = hit(e)
     if (item) events.select(item.kind, item.index)
     clearHover()
@@ -361,9 +376,6 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     }
   }
   const on = (target, type, fn) => target.addEventListener(type, fn, { signal: listeners.signal })
-  // Unlock on the first gesture, before the question is submitted.
-  root.addEventListener('pointerdown', audio.unlock, { once: true, signal: listeners.signal })
-  root.addEventListener('keydown', audio.unlock, { once: true, signal: listeners.signal })
   on(canvas, 'pointerdown', down)
   on(canvas, 'wheel', wheel)
   on(canvas, 'pointermove', move)
@@ -398,6 +410,10 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     stats.drawCalls = renderer.info.render.calls
     stats.triangles = renderer.info.render.triangles
     stats.fps = governor.fps
+    if (mobile && !reading && !listening()) {
+      stats.sideClearance = rail.frame.side.toFixed(1)
+      stats.bottomClearance = rail.frame.bottom.toFixed(1)
+    }
   }, 600)
 
   function makeEnvironment() {
@@ -432,7 +448,6 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
   async function init() {
     const core = Promise.all([tableUrl, cardUrl, masterUrl].map(load))
     makeEnvironment()
-    audio.prepare()
     const [table, model, character] = await core
     if (disposed) return
     batchTable(table)
@@ -444,6 +459,7 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
       upload: texture => { if (!disposed && !lost) renderer.initTexture(texture) },
     })
     deck.setSpreads(spreads)
+    rail.setViewport(deck, width, height)
     await renderer.compileAsync(scene, camera)
     if (disposed) return
     // Force first-use pipeline and buffer creation before any visible ceremony.
@@ -461,7 +477,7 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     renderer.render(scene, camera)
     renderer.setScissorTest(false)
     for (const obj of hidden) obj.visible = false
-    events.ready(audio.isMuted())
+    events.ready()
     visibility()
     const results = await Promise.allSettled(backgrounds.map(async ([url, x, y, z, yaw]) => {
       const object = await load(url)
@@ -491,7 +507,6 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
     observer.disconnect()
     ceremony.dispose()
     stations.dispose()
-    audio.dispose()
     deck?.dispose()
     release([scene, ...loaded, ...boxes])
     environment?.dispose()
@@ -528,7 +543,7 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
         stations.setDrama('story')
         master.setPose('guide')
       } else if (phase === 'shuffle') {
-        audio.unlock()
+        shuffleFrame = performance.now()
         nodDelay = 0
         rail.focus('ritual', mobile, spread.card_count > 3)
         if (!reduced.matches) rail.establish()
@@ -595,14 +610,12 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
       if (mode === 'divine') master?.setPose('meditate')
     },
     alignArmillary(item) {
-      audio.unlock()
       daily = item
       deck.preload(item.card)
       ceremony.start('daily')
       stations.alignArmillary()
     },
     startWeighing(item) {
-      audio.unlock()
       answer = { ...item, shown: false }
       deck.preload(item.card)
       ceremony.start('yesno')
@@ -624,6 +637,13 @@ export function createAtelierEngine(root, canvas, events, initialStation) {
       rail.frameStory(deck, width, height, true)
     },
     setTone: stations.setTone,
-    setMuted(muted) { audio.setMuted(muted); if (!muted) brassTick() },
+    skipShuffle() {
+      if (!ceremony.skipShuffle()) return
+      audio.stop()
+      pressed = spinning = false
+      nodDelay = glance = greeting = 0
+      master.endShuffle()
+      clearHover()
+    },
   }
 }

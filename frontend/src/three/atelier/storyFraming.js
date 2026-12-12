@@ -114,16 +114,19 @@ export function createEnvelope() {
     result.minY = Math.min(result.minY, point.y / depth)
     result.maxY = Math.max(result.maxY, point.y / depth)
   }
-  function begin(position, quaternion) {
+  function box(x0, y0, z0, x1, y1, z1) {
+    for (let i = 0; i < 8; i++) {
+      point.set(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0)
+      include()
+    }
+  }
+  function begin(position, quaternion, master = true) {
     view.makeRotationFromQuaternion(quaternion).setPosition(position).invert()
     result.minY = Infinity
     result.maxY = -Infinity
     result.maxX = 0
     // Hat brim, glasses, breathing and the full nod range of Master_Head.
-    for (let i = 0; i < 8; i++) {
-      point.set(i & 1 ? 0.39 : -0.39, i & 2 ? 1.68 : 1.02, i & 4 ? -1.00 : -1.85)
-      include()
-    }
+    if (master) box(-0.39, 1.02, -1.85, 0.39, 1.68, -1.00)
   }
   function card(mesh) {
     for (let i = 0; i < 8; i++) {
@@ -141,7 +144,7 @@ export function createEnvelope() {
       include()
     }
   }
-  return { begin, card, instance, result }
+  return { begin, box, card, instance, result }
 }
 
 export function storyRailX(cardX, width) {
@@ -200,7 +203,7 @@ export function storyEnvelope(slots, phone, width = phone ? 390 : 1280) {
 
 export function solveStoryFrame(bounds, width, height, dialogueTop, topSafeBoundary, out = {}) {
   const phone = width < 500
-  const bottom = (dialogueTop > 0 ? dialogueTop : height - (phone ? 182 : 218)) - 20
+  const bottom = (dialogueTop > 0 ? dialogueTop : height - (phone ? 182 : 218)) - 21
   const top = Math.min(topSafeBoundary || (phone ? 66 : 80), bottom - 1)
   const f = Math.min((width / 2 - 18) / bounds.maxX, (bottom - top) / (bounds.maxY - bounds.minY))
   const cy = (top + bottom + f * (bounds.maxY + bounds.minY)) / 2

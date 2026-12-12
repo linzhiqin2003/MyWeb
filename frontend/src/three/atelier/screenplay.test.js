@@ -156,3 +156,39 @@ test('unmounting before async atelierEngine resolves never boots a WebGL engine'
   delete globalThis.makeEngine
   assert.equal(booted, 0)
 })
+
+test('capture unlock owns the route before the async engine and is torn down even on a cancelled mount', async t => {
+  const handlers = new Map()
+  let media, state, booted = false
+  globalThis.window = {
+    addEventListener(type, fn, options) {
+      if (options?.capture) handlers.set(type, { fn, signal: options.signal })
+    },
+    removeEventListener() {},
+  }
+  globalThis.Audio = class {
+    constructor() { media = this }
+    get volume() { return 1 }
+    async play() { this.played = true }
+    pause() { this.paused = true }
+  }
+  globalThis.makeEngine = () => { booted = true }
+  t.after(() => { delete globalThis.window; delete globalThis.Audio; delete globalThis.makeEngine })
+  const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode() {}, nextSibling() {} })
+  const app = renderer.createApp({
+    setup() { state = useTarotAtelier({ initialStation: 'overview' }, {}, {}); return () => null },
+  })
+  app.provide(routerKey, {})
+  app.mount({})
+  assert.deepEqual([...handlers.keys()], ['pointerdown', 'pointerup', 'click', 'keydown'])
+  handlers.get('pointerup').fn()
+  assert.equal(booted, false)
+  assert.ok(media.played && media.loop)
+  assert.match(media.src, /atelier-bgm\.mp3/)
+  assert.equal(state.bgmState, 'starting')
+  app.unmount()
+  assert.ok(media.paused)
+  assert.ok([...handlers.values()].every(h => h.signal.aborted))
+  await flush()
+  assert.equal(booted, false)
+})

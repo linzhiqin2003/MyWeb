@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createAtelierAudio } from './audio.js'
 
-function fixture(t) {
+function fixture(t, options) {
   const nodes = [], sources = []
   const parameter = () => ({
     events: [],
+    cancelScheduledValues() {},
     setValueAtTime(value, time) { this.events.push([value, time]) },
     linearRampToValueAtTime(value, time) { this.events.push([value, time]) },
     exponentialRampToValueAtTime(value, time) { this.events.push([value, time]) },
@@ -31,12 +32,14 @@ function fixture(t) {
   let ctx, closed = false
   globalThis.window = { AudioContext: class {
     constructor() { ctx = this }
+    state = 'suspended'
     currentTime = 10
     sampleRate = 8000
     destination = destination
     createGain() { return Object.assign(node(), { gain: parameter() }) }
     createBuffer() { return { getChannelData: () => new Float32Array(10) } }
     createBiquadFilter() { return Object.assign(node(), { Q: {}, frequency: parameter() }) }
+    createMediaElementSource(media) { return this.music = Object.assign(node(), { media }) }
     createOscillator() { return source() }
     createBufferSource() { return source() }
     async close() { closed = true }
@@ -44,7 +47,7 @@ function fixture(t) {
     async resume() { this.state = 'running' }
   } }
   t.after(() => { delete globalThis.window })
-  const audio = createAtelierAudio()
+  const audio = createAtelierAudio(options)
   return { nodes, sources, audio, destination, closed: () => closed, context: () => ctx }
 }
 
@@ -140,5 +143,128 @@ test('ten staggered reveals cannot exceed two simultaneous four-voice chimes', t
     assert.ok(sources.filter(node => node.stopAt > context().currentTime).length <= 8)
   }
   assert.ok(sources.length > 8)
+  audio.dispose()
+})
+
+function musicFixture(t, fixed = false) {
+  let now = 0, next = 0
+  const queue = new Map(), storage = new Map()
+  t.mock.method(performance, 'now', () => now)
+  globalThis.requestAnimationFrame = callback => { queue.set(++next, callback); return next }
+  globalThis.cancelAnimationFrame = id => queue.delete(id)
+  globalThis.localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) }
+  t.after(() => {
+    delete globalThis.requestAnimationFrame
+    delete globalThis.cancelAnimationFrame
+    delete globalThis.localStorage
+  })
+  const media = {
+    plays: 0, paused: true, currentTime: 24, volume: 1,
+    async play() { this.plays++; this.paused = false },
+    pause() { this.paused = true },
+    removeAttribute(name) { delete this[name] },
+  }
+  if (fixed) Object.defineProperty(media, 'volume', { writable: false })
+  const result = fixture(t, { bgmUrl: '/song.mp3', createMedia: () => media })
+  function step(ms) {
+    now += ms
+    for (const [id, fn] of [...queue]) { queue.delete(id); fn(now) }
+  }
+  return { ...result, media, step, queue, storage }
+}
+
+test('native loop and context start in the gesture, overlap ducks, mute, pause and dispose without rewinding', async t => {
+  const { audio, context, media, step, queue, storage } = musicFixture(t)
+  audio.setPaused(true)
+  audio.setPaused(false)
+  assert.equal(media.plays, 0)
+  audio.unlock()
+  audio.unlock()
+  assert.equal(context().state, 'running')
+  assert.equal(media.plays, 1)
+  assert.equal(media.loop, true)
+  assert.equal(media.volume, 0)
+  await Promise.resolve()
+  audio.stop()
+  audio.unlock()
+  assert.equal(media.plays, 1)
+  step(1100)
+  assert.equal(media.volume, 0.21)
+  step(1100)
+  assert.equal(media.volume, 0.42)
+  audio.duck('shuffle', true)
+  audio.duck('busy', true)
+  audio.duck('shuffle', false)
+  step(400)
+  assert.ok(Math.abs(media.volume - 0.16) < 1e-6)
+  audio.duck('reading', true)
+  audio.duck('busy', false)
+  assert.equal(audio.state(), 'ducked')
+  audio.duck('reading', false)
+  step(1700)
+  assert.equal(media.volume, 0.42)
+  audio.setMuted(true)
+  assert.equal(storage.get('arcana_atelier_muted_v1'), '1')
+  assert.ok(media.paused)
+  assert.equal(media.currentTime, 24)
+  audio.setMuted(false)
+  await Promise.resolve()
+  assert.equal(media.plays, 2)
+  audio.setPaused(true)
+  assert.ok(media.paused)
+  assert.equal(queue.size, 0)
+  audio.setPaused(false)
+  await Promise.resolve()
+  assert.equal(media.plays, 3)
+  audio.dispose()
+  assert.equal(queue.size, 0)
+  assert.equal(media.src, undefined)
+  assert.ok(media.paused)
+})
+
+test('fixed-volume playback session routes exactly one media source to gain and restores prior mode', async t => {
+  const { audio, context, media, destination } = musicFixture(t, true)
+  const session = { type: 'ambient' }
+  window.navigator = { audioSession: session }
+  audio.unlock()
+  await Promise.resolve()
+  const source = context().music
+  assert.equal(source.media, media)
+  assert.equal(source.output.output.output, destination)
+  assert.equal(session.type, 'playback')
+  assert.deepEqual(source.output.gain.events.at(-1), [0.42, 12.2])
+  audio.duck('busy', true)
+  assert.deepEqual(source.output.gain.events.at(-1), [0.16, 10.4])
+  audio.setPaused(true)
+  audio.setPaused(false)
+  await Promise.resolve()
+  assert.equal(context().music, source)
+  audio.dispose()
+  assert.equal(source.output, null)
+  assert.equal(session.type, 'ambient')
+})
+
+test('legacy fixed-volume media retries rejected activation and ignores late play promises', async t => {
+  const { audio, context, media } = musicFixture(t, true)
+  media.play = () => Promise.reject(new Error('touchstart'))
+  audio.unlock()
+  await Promise.resolve()
+  assert.equal(audio.state(), 'locked')
+  let resolve
+  media.play = () => new Promise(done => { resolve = done })
+  audio.unlock()
+  audio.setMuted(true)
+  resolve()
+  await Promise.resolve()
+  assert.equal(audio.state(), 'muted')
+  assert.equal(context().music, undefined)
+  assert.ok(media.paused)
+  assert.equal(media.volume, 1)
+  media.play = async () => { media.paused = false }
+  audio.setMuted(false)
+  await Promise.resolve()
+  audio.duck('shuffle', true)
+  assert.ok(!media.paused && media.loop)
+  assert.equal(media.volume, 1)
   audio.dispose()
 })

@@ -9,10 +9,6 @@ const dialogue = ref(null)
 const body = ref(null)
 let timer, observer, followText = true
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
-function measure() {
-  if (dialogue.value) s.setDialogueBounds(dialogue.value.getBoundingClientRect())
-}
-
 const beat = computed(() => s.currentBeat)
 const fullText = computed(() => beat.value?.text || '')
 const displayed = computed(() => fullText.value.slice(0, typedLength.value))
@@ -67,8 +63,8 @@ function onScroll({ target }) {
 }
 
 function onKey(e) {
-  if (!s.expanded || s.fullScroll || e.isComposing || e.defaultPrevented) return
-  if (e.target.matches?.('input, textarea, [contenteditable]')) return
+  if (!s.expanded || s.menu || s.fullScroll || e.isComposing || e.defaultPrevented) return
+  if (e.target.matches?.('select, input, textarea, [contenteditable]')) return
   if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
     e.preventDefault()
@@ -85,19 +81,15 @@ watch(dialogue, element => {
   observer?.disconnect()
   if (element) {
     const paragraph = body.value.querySelector('p')
-    observer = new ResizeObserver(entries => {
-      if (entries.some(item => item.target !== paragraph)) measure()
+    observer = new ResizeObserver(() => {
       if (body.value && followText && isTyping.value) body.value.scrollTop = body.value.scrollHeight
     })
     observer.observe(paragraph)
     observer.observe(element)
-    observer.observe(element.parentElement)
-    // The initial observer notification follows layout, before the next render.
-  } else if (!s.inVeil) s.setDialogueBounds(null)
+  }
 }, { flush: 'post' })
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  window.addEventListener('resize', measure)
   document.addEventListener('visibilitychange', resumeTyping)
   motion.addEventListener('change', resumeTyping)
 })
@@ -105,7 +97,6 @@ onBeforeUnmount(() => {
   stopTimer()
   observer?.disconnect()
   window.removeEventListener('keydown', onKey)
-  window.removeEventListener('resize', measure)
   document.removeEventListener('visibilitychange', resumeTyping)
   motion.removeEventListener('change', resumeTyping)
 })
@@ -121,6 +112,7 @@ onBeforeUnmount(() => {
       v-if="s.result && s.expanded && beat"
       ref="dialogue"
       class="at-dialogue"
+      :class="{ 'at-finale': isLast && !isTyping }"
       aria-label="塔罗师解读字幕"
       @click="advance"
     >
@@ -134,6 +126,12 @@ onBeforeUnmount(() => {
             <small v-if="beat.cardLabel" :class="{ reverse: beat.reversed }">{{ beat.cardLabel }}</small>
           </div>
           <div class="at-dialogue-meta" @click.stop>
+            <label class="at-beat-choice">
+              {{ s.storyIndex + 1 }} / {{ s.storyBeats.length }} ﹀
+              <select aria-label="选择解读情节" :value="s.storyIndex" @change="s.jumpStory(Number($event.target.value))">
+                <option v-for="(item, i) in s.storyBeats" :key="item.id" :value="i">{{ i + 1 }} · {{ item.badge }}</option>
+              </select>
+            </label>
             <span class="at-dialogue-step">{{ s.storyIndex + 1 }} / {{ s.storyBeats.length }}</span>
             <button class="at-dialogue-close" aria-label="收起字幕赏牌" @click="s.closeStory">
               <Icon name="close" :size="15" />
@@ -141,7 +139,7 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <div ref="body" class="at-dialogue-body" @scroll="onScroll">
+        <div ref="body" class="at-dialogue-body" @scroll="onScroll" @click.stop>
           <p>{{ displayed }}<span v-if="isTyping" class="at-caret" aria-hidden="true" /></p>
         </div>
 
@@ -181,7 +179,7 @@ onBeforeUnmount(() => {
 
   <!-- On-demand full reading parchment modal (only when user clicks 全文) -->
   <div v-if="s.result && s.fullScroll" class="at-scrim at-modal-wrap" @click.self="s.fullScroll = false">
-    <article class="at-panel at-full-scroll" aria-label="神谕全文">
+    <article class="at-panel at-full-scroll" role="dialog" aria-modal="true" aria-label="神谕全文">
       <header class="at-row">
         <h2>{{ s.result.spreadNameCn }}</h2>
         <button class="at-icon" aria-label="关闭全文" @click="s.fullScroll = false"><Icon name="close" /></button>
@@ -190,6 +188,7 @@ onBeforeUnmount(() => {
         <small v-if="sourceLabel[s.result.source]">{{ sourceLabel[s.result.source] }}</small>
         <p class="at-muted">{{ s.result.question }}</p>
         <h3 v-if="s.verdict || s.tone">{{ s.verdict || s.tone }}</h3>
+        <p v-if="s.result.opening && s.result.opening !== s.result.summary">{{ s.result.opening }}</p>
         <p v-if="s.result.summary" class="at-gold">{{ s.result.summary }}</p>
         <template v-if="s.result.schema === 2">
           <p v-for="line in s.result.beats" :key="line.cardIndex">{{ line.text }}</p>

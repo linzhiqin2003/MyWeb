@@ -1,8 +1,13 @@
 <script setup>
-import { inject } from 'vue'
+import { inject, ref, watch } from 'vue'
 import Icon from './AtelierIcons.vue'
 import { destinations } from '../../composables/useTarotAtelier.js'
 const s = inject('atelier')
+const toggle = ref(null), drawer = ref(null)
+watch(() => s.menu, open => {
+  const target = open ? drawer.value?.querySelector('.chosen, button') : toggle.value
+  target?.focus({ preventScroll: true })
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -11,11 +16,11 @@ const s = inject('atelier')
       ARCANA<span class="at-rule"><Icon name="star" :size="16" /></span>
     </button>
     <div class="at-toolbar">
-      <button v-if="!s.fallback" class="at-round" :aria-label="s.muted ? '开启声音' : '静音'" @click="s.audio">
+      <button class="at-round" :aria-label="s.muted ? '开启声音' : '静音'" @click="s.audio">
         <Icon :name="s.muted ? 'volume-off' : 'volume-on'" />
       </button>
       <button class="at-round at-room" aria-label="返回观星阁全景" @click="s.go('overview')"><Icon name="compass" /></button>
-      <button class="at-round" :aria-expanded="s.menu" aria-label="切换地点" @click="s.menu = !s.menu"><Icon :name="s.menu ? 'close' : 'menu'" /></button>
+      <button ref="toggle" class="at-round" :aria-expanded="s.menu" aria-label="切换地点" @click="s.menu = !s.menu"><Icon :name="s.menu ? 'close' : 'menu'" /></button>
     </div>
   </header>
 
@@ -33,9 +38,9 @@ const s = inject('atelier')
       </nav>
     </div>
   </Transition>
-  <template v-if="s.ready && s.station !== 'overview' && !s.inVeil">
+  <template v-if="s.ready && s.station !== 'overview' && !s.inVeil && s.phase !== 'shuffle'">
     <div v-if="!s.expanded" class="at-whisper" :class="{ important: s.notice || s.busy }" role="status">{{ s.whisper }}</div>
-    <div v-if="s.station === 'ritual' && ['shuffle','pick','reveal'].includes(s.phase)" class="at-progress" :class="{ picking: s.phase === 'pick' }" aria-live="polite">
+    <div v-if="s.station === 'ritual' && ['pick','reveal'].includes(s.phase)" :key="s.phase" class="at-progress" :class="{ picking: s.phase === 'pick' }" aria-live="polite">
       <button v-if="s.phase === 'pick'" class="at-pick-next" @click="s.pickNext">
         <span>{{ s.prompt }}</span>
         <span class="at-touch-prompt">轻触选牌 · {{ s.drawn.length + 1 }} / {{ s.spread.card_count }}</span>
@@ -47,7 +52,7 @@ const s = inject('atelier')
     </div>
   </template>
   <div v-if="s.menu" class="at-scrim" @click.self="s.menu = false">
-    <nav class="at-panel at-menu" aria-label="切换地点">
+    <nav ref="drawer" class="at-panel at-menu" aria-label="切换地点">
       <button @click="s.go('overview')"><Icon name="compass" />林间观星阁</button>
       <button v-for="[id, title, icon] of destinations" :key="id" :class="{ chosen: s.station === id }" @click="s.go(id)">
         <Icon :name="icon" />{{ title }}<Icon name="chevron" :size="16" />

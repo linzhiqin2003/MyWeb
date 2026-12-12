@@ -25,6 +25,11 @@ const meditate = {
   ...guide, Head: joint(Math.PI / 20, 0, 0),
   ForearmL: joint(-0.30, -0.08, 0.56), ForearmR: joint(-0.30, 0.08, -0.56),
 }
+const split = {
+  ...guide, Head: joint(0.10, 0, 0),
+  ArmL: joint(0.03, -0.04, -0.13), ArmR: joint(0.03, 0.04, 0.13),
+  ForearmL: joint(-0.37, -0.16, 0.42), ForearmR: joint(-0.37, 0.16, -0.42),
+}
 const conduct = {
   ...divine, Head: joint(0.08, 0, 0),
   ForearmL: joint(-0.56, -0.12, 0.83), ForearmR: joint(-0.56, 0.12, -0.83),
@@ -34,7 +39,7 @@ const bless = {
   ...guide, Head: I, ArmR: joint(-0.16, -0.06, -0.11), ForearmR: joint(-0.39, 0.10, -0.65),
 }
 const poses = {
-  meditate, conduct, witness, bless,
+  meditate, split, conduct, witness, bless,
   rest, greet, guide, divine,
   welcome: { ...rest, Head: joint(-0.035, 0, -0.055) },
   think: { ...guide, Head: divine.Head },
@@ -43,7 +48,7 @@ const poses = {
   surprise: { ...guide, Head: greet.Head },
 }
 const expressions = {
-  meditate: ['Closed', 'Smile'], conduct: ['Open', 'Smile'],
+  meditate: ['Closed', 'Smile'], split: ['Open', 'Smile'], conduct: ['Open', 'Smile'],
   witness: ['Open', 'Smile'], bless: ['Open', 'Smile'],
   welcome: ['Happy', 'Smile'],
   rest: ['Open', 'Smile'], greet: ['Happy', 'Open'], guide: ['Open', 'Smile'],
@@ -236,6 +241,7 @@ export function createTarotMaster(root) {
     setSpeaking,
     tick,
     stepAside(value) { destination = asideTransform(value) },
+    endShuffle() { glint = 1; orbit = 0; nod = 1; setPose('guide') },
     setOrbit(value) { orbit = value },
     triggerGlassesGlint() { glint = 0 },
     triggerSpeakPulse(last = false) {

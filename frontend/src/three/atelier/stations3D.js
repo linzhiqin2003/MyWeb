@@ -191,7 +191,7 @@ export function createStations(scene, refreshShadows) {
     sky.color.lerp(tint, a)
     sky.intensity += (preset.sky - sky.intensity) * a
     moon.intensity += (preset.moon - moon.intensity) * a
-    tablePool.intensity += (preset.pool - tablePool.intensity) * a
+    tablePool.intensity += (preset.pool + 0.38 * fx.draw * fx.intensity - tablePool.intensity) * a
     beamMat.uniforms.uOpacity.value += (preset.beam - beamMat.uniforms.uOpacity.value) * a
 
     if (live.mesh && live.weight > 0) {
@@ -226,7 +226,7 @@ export function createStations(scene, refreshShadows) {
     const smoke = incense.material.uniforms
     smoke.uTime.value = time
     smoke.uCurl.value = fx.curl
-    smoke.uStrength.value = 0.10 + fx.curl * 0.05
+    smoke.uStrength.value = 0.10 + fx.curl * 0.085
     const dustLift = dramaKey === 'divine' ? 0.12 : dramaKey === 'story' ? 0.06 : 0
     dust.rotation.y = Math.sin(dustTime * 0.14) * 0.16
     dust.position.y += (Math.sin(dustTime * 0.36) * 0.056 + dustLift - dust.position.y) * a

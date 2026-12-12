@@ -7,12 +7,124 @@ const chord = [146.83, 220, 293.66], brass = [98, 196.8, 294, 491]
 const upright = [440, 554.37, 659.25], inverse = [392, 466.16, 587.33]
 const harmonics = [0.032, 0.016, 0.010, 0.005]
 
-export function createAtelierAudio() {
+export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), onState = () => {} } = {}) {
   let ctx, master, noise, muted = false, paused = false, disposed = false
   const active = new Set()
   let room, air, lastBrush = -1, lastChime = -1
   const voices = new Float64Array(2)
   try { muted = localStorage.getItem(STORAGE_KEY) === '1' } catch { /* private browsing */ }
+
+  const ducks = new Set()
+  let media, sourceNode, bgmGain, session, previousType
+  let mutable = false, unlocked = false, playing = false, pending = false
+  let generation = 0, fade = 0, volume = 0
+  function state() {
+    if (disposed) return 'disposed'
+    if (muted) return 'muted'
+    if (paused) return 'paused'
+    if (!playing) return pending ? 'starting' : 'locked'
+    return ducks.size && (mutable || bgmGain) ? 'ducked' : 'playing'
+  }
+  function publish() { onState(state()) }
+
+  function prepareMusic() {
+    if (media || !bgmUrl) return
+    try { media = createMedia() } catch { return }
+    media.loop = true
+    media.preload = 'auto'
+    media.src = bgmUrl
+    try {
+      media.volume = 0
+      mutable = media.volume === 0
+    } catch { /* fixed system volume */ }
+    // On devices with fixed volume, route through Web Audio only when
+    // playback mode is available. Otherwise keep the native media path.
+    const audioSession = globalThis.window?.navigator?.audioSession
+    if (!mutable && audioSession && ctx?.createMediaElementSource) {
+      try {
+        previousType = audioSession.type
+        audioSession.type = 'playback'
+        session = audioSession
+        const gain = ctx.createGain()
+        gain.gain.value = 0
+        sourceNode = ctx.createMediaElementSource(media)
+        sourceNode.connect(gain).connect(master)
+        bgmGain = gain
+      } catch { /* native playback if the graph is unavailable */ }
+    }
+  }
+  function cancelFade() {
+    if (fade) cancelAnimationFrame(fade)
+    fade = 0
+  }
+  function fadeTo(target, seconds) {
+    if (bgmGain) {
+      const gain = bgmGain.gain, now = ctx.currentTime
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now)
+      else {
+        const current = gain.value
+        gain.cancelScheduledValues(now)
+        gain.setValueAtTime(current, now)
+      }
+      gain.linearRampToValueAtTime(target, now + seconds)
+    } else if (mutable) {
+      cancelFade()
+      const from = volume, start = performance.now()
+      function step(now) {
+        const t = Math.max(0, Math.min(1, (now - start) / (seconds * 1000)))
+        volume = from + (target - from) * t * t * (3 - 2 * t)
+        media.volume = volume
+        fade = t < 1 ? requestAnimationFrame(step) : 0
+      }
+      fade = requestAnimationFrame(step)
+    }
+  }
+  function duck(reason, active) {
+    if (disposed) return
+    const wasDucked = ducks.size > 0
+    if (active) ducks.add(reason)
+    else ducks.delete(reason)
+    if (wasDucked === (ducks.size > 0) || !playing) return
+    fadeTo(ducks.size ? 0.16 : 0.42, ducks.size ? 0.40 : 1.7)
+    publish()
+  }
+  function pauseMusic() {
+    generation++
+    playing = pending = false
+    cancelFade()
+    media?.pause()
+    volume = 0
+    if (mutable) media.volume = 0
+    if (bgmGain) {
+      bgmGain.gain.cancelScheduledValues(ctx.currentTime)
+      bgmGain.gain.setValueAtTime(0, ctx.currentTime)
+    }
+    publish()
+  }
+  function startMusic() {
+    prepareMusic()
+    if (!media || pending || (playing && !media.paused)) return
+    const id = ++generation
+    pending = true
+    playing = false
+    publish()
+    function rejected() {
+      if (id !== generation) return
+      pending = false
+      publish()
+    }
+    try {
+      // Never await resume() before play(). A denied touchstart can retry
+      // on touchend/click and a stale promise cannot revive a paused tab.
+      Promise.resolve(media.play()).then(() => {
+        if (id !== generation) return
+        pending = false
+        playing = true
+        fadeTo(ducks.size ? 0.16 : 0.42, ducks.size ? 0.4 : 2.2)
+        publish()
+      }, rejected)
+    } catch { rejected() }
+  }
 
   function prepare() {
     if (disposed || paused || muted || typeof window === 'undefined') return false
@@ -34,13 +146,17 @@ export function createAtelierAudio() {
   }
   function ready() {
     if (!prepare()) return false
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(() => {})
     return true
   }
   // Only a real unlock starts ambience. Station resets stop one-shots but
   // preserve this single continuous filtered noise stream and its filter state.
   function unlock() {
-    if (!ready()) return false
+    if (disposed || muted || paused) return false
+    unlocked = true
+    const hasContext = ready()
+    startMusic()
+    if (!hasContext) return Boolean(media)
     if (room) return true
     const source = ctx.createBufferSource()
     const filter = ctx.createBiquadFilter()
@@ -72,10 +188,11 @@ export function createAtelierAudio() {
     active.clear()
   }
   function setMuted(value) {
+    if (disposed || muted === Boolean(value)) return
     muted = Boolean(value)
     if (master) master.gain.setValueAtTime(muted ? 0 : 1, ctx.currentTime)
-    if (muted) { stop(); stopRoom() }
-    else unlock()
+    if (muted) { stop(); stopRoom(); pauseMusic() }
+    else { unlock(); publish() }
     try { localStorage.setItem(STORAGE_KEY, muted ? '1' : '0') } catch { /* private browsing */ }
   }
 
@@ -119,13 +236,18 @@ export function createAtelierAudio() {
   }
 
   return {
-    prepare, unlock, stop, setMuted, isMuted: () => muted,
+    prepare, unlock, stop, setMuted, duck, state, isMuted: () => muted,
     setPaused(value) {
-      if (paused === value) return
+      if (disposed || paused === value) return
       paused = value
-      if (!ctx) return
-      if (value) { stop(); ctx.suspend().catch(() => {}) }
-      else if (!muted) ctx.resume().catch(() => {})
+      if (value) {
+        stop()
+        pauseMusic()
+        ctx?.suspend().catch(() => {})
+      } else {
+        if (unlocked && !muted) unlock()
+        publish()
+      }
     },
     playHoverTick() { if (ready()) paper(ctx.currentTime) },
     playDealCard() { if (ready()) paper(ctx.currentTime, true) },
@@ -176,6 +298,15 @@ export function createAtelierAudio() {
       disposed = true
       stop()
       stopRoom()
+      pauseMusic()
+      sourceNode?.disconnect()
+      bgmGain?.disconnect()
+      media?.removeAttribute?.('src')
+      media?.load?.()
+      if (session) {
+        try { session.type = previousType } catch { /* session revoked */ }
+      }
+      media = sourceNode = bgmGain = session = null
       master?.disconnect()
       ctx?.close().catch(() => {})
       ctx = master = noise = air = null

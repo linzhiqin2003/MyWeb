@@ -21,10 +21,15 @@ const s = inject('atelier')
           <small>{{ new Date(item.createdAt).toLocaleDateString('zh-CN') }}　{{ item.spreadNameCn }}</small>
           <p>{{ item.question }}</p>
         </summary>
-        <p v-for="card in item.cards" :key="card.name">{{ card.position_cn }}　{{ card.name_cn }} <small :class="{ reverse: card.reversed }">{{ card.reversed ? '逆位' : '正位' }}</small></p>
-        <p class="at-gold">{{ item.summary }}</p>
-        <p>{{ item.interpretation }}</p>
-        <p>{{ item.advice }}</p>
+        <p class="at-gold">{{ item.opening || item.summary }}</p>
+        <template v-for="(card, i) in item.cards" :key="card.name">
+          <h3>{{ card.position_cn }}　{{ card.name_cn }} <small :class="{ reverse: card.reversed }">{{ card.reversed ? '逆位' : '正位' }}</small></h3>
+          <p v-if="item.schema === 2">{{ item.beats?.find(line => line.cardIndex === i)?.text }}</p>
+        </template>
+        <h3 v-if="item.synthesis">合读</h3>
+        <p v-if="item.synthesis || item.interpretation">{{ item.synthesis || item.interpretation }}</p>
+        <h3 v-if="item.advice">临别建议</h3>
+        <p v-if="item.advice">{{ item.advice }}</p>
         <div class="at-row">
           <button class="at-gold" :disabled="!s.cards.length" @click="s.replay(item)"><Icon name="cards" />在牌桌重现</button>
           <button class="reverse" @click="s.changeJournal(item.id)">删除</button>

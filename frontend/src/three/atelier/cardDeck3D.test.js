@@ -44,7 +44,7 @@ async function fixture(t) {
   function visible() {
     return scene.children.filter(obj => obj.visible && !obj.isInstancedMesh && Array.isArray(obj.material))
   }
-  return { scene, deck, textures, render, view, visible, camera, landings: () => landings }
+  return { scene, deck, textures, render, view, visible, camera, rail, landings: () => landings }
 }
 
 test('GLB fan raycast, deal, undo and flip preserve UV orientation, lazy loading and shared materials', async t => {
@@ -290,4 +290,44 @@ test('phone preview touch misses resolve within 22 CSS pixels, never outside sel
   point.x -= 2 * 2 / 320
   deck.setRitualState('question')
   assert.equal(near(), undefined)
+})
+
+test('portrait overview resting fan and station GLB corners clear measured bottom panels and both edges', async t => {
+  const { scene, deck, view, camera, rail, visible } = await fixture(t)
+  const fan = scene.children.find(obj => obj.isInstancedMesh && Array.isArray(obj.material))
+  const point = new T.Vector3()
+  let minSide = Infinity, minBottom = Infinity
+  for (const [w, h] of [[390, 844], [390, 700], [320, 568], [768, 1024]]) {
+    for (const id of ['overview', 'ritual', 'daily', 'yesno', 'codex', 'journal']) {
+      const sheet = Math.min(420, Math.max(300, h * 0.52))
+      const top = h - ({ overview: 182, ritual: 130, daily: 228, yesno: 221, codex: sheet + 16, journal: h * 0.53 + 16 })[id]
+      view(id, w, h)
+      rail.setViewport(deck, w, h)
+      rail.setDialogueBounds({ top, height: h - top, safe: 66 })
+      if (id === 'ritual') deck.setRitualState('pick', timeSpread)
+      if (id === 'codex') deck.setCodexCard(cards[0])
+      if (id === 'daily') deck.setDailyCard(cards[0], true)
+      if (id === 'yesno') deck.setYesNoCard(cards[1])
+      for (let frame = 0; frame < 65; frame++) {
+        if (frame === 48 && id === 'codex') deck.rotate(Math.PI / 0.014, 0)
+        deck.tick(1 / 60, false)
+        rail.tick(1 / 60, frame === 0)
+        camera.updateMatrixWorld()
+        assert.ok(rail.frame.side >= 16 && rail.frame.bottom >= 20, id)
+        const transforms = fan.visible ? matrices(fan) : visible().map(mesh => {
+          mesh.updateMatrix()
+          return mesh.matrix
+        })
+        if (id === 'overview') assert.equal(transforms.length, 15)
+        for (const matrix of transforms) for (let k = 0; k < 8; k++) {
+          point.set(k & 1 ? 0.0825 : -0.0825, k & 2 ? 0.0019 : -0.0019, k & 4 ? 0.1425 : -0.1425)
+          point.applyMatrix4(matrix).project(camera)
+          minSide = Math.min(minSide, (1 - Math.abs(point.x)) * w / 2)
+          minBottom = Math.min(minBottom, top - (1 - point.y) * h / 2)
+          assert.ok(minSide >= 16 && minBottom >= 20, id + ' ' + w + 'x' + h)
+        }
+      }
+    }
+  }
+  t.diagnostic('station edges ' + minSide.toFixed(2) + 'px, bottom ' + minBottom.toFixed(2) + 'px')
 })

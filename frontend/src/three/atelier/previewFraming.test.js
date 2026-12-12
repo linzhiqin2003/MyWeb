@@ -8,7 +8,7 @@ import { readModel } from './modelFixture.js'
 import { previewSlots, tableSlots, storyEye } from './storyFraming.js'
 
 const { spreads } = JSON.parse(readFileSync(new URL('../../data/tarotFallback.json', import.meta.url)))
-const screens = [[1440, 900], [1280, 800], [768, 1024], [390, 844], [320, 568]]
+const screens = [[1440, 900], [1280, 800], [768, 1024], [390, 844], [390, 700], [320, 568]]
 
 test('preview preserves the Celtic crossing and spends extra portrait space only before dealing', () => {
   for (const spread of spreads) {
@@ -26,7 +26,7 @@ test('preview preserves the Celtic crossing and spends extra portrait space only
   }
 })
 
-test('one lens holds the head, 60 static previews and 660 directed morphs clear of the actual veil', async t => {
+test('one lens holds the head, 72 static previews and 792 directed morphs clear of the actual veil', async t => {
   t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture())
   const scene = new T.Scene()
   const deck = createCardDeck({ scene, model: await readModel('tarot-card'), audio: {}, maxAniso: 1 })
@@ -103,7 +103,7 @@ test('one lens holds the head, 60 static previews and 660 directed morphs clear 
     frame(0.34, top - 112)
   }
   t.diagnostic('minimum clearance (px): horizontal ' + marginX.toFixed(2) + ', veil ' + marginY.toFixed(2))
-  assert.equal(staticCount, 60)
-  assert.equal(paths, 660)
-  assert.ok(marginX >= 16 && marginY >= 18)
+  assert.equal(staticCount, 72)
+  assert.equal(paths, 792)
+  assert.ok(marginX >= 16 && marginY >= 20)
 })

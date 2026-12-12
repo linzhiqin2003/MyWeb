@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
-import { createCeremony } from './ceremony.js'
+import { createCeremony, ORBIT_START, SHUFFLE_END, SPLIT_START } from './ceremony.js'
 import { createAtelierCamera } from './atelierCamera.js'
 import { createCardDeck } from './cardDeck3D.js'
 import { createStations, VERDICT_ANGLES } from './stations3D.js'
@@ -56,10 +56,12 @@ async function fixture(t, spread = three) {
 test('shuffle cues, landing hold and trace complete only after the last flight, then 920ms staggered reveals', async t => {
   const { deck, scene, phase, cues, run, done, loads } = await fixture(t)
   phase('shuffle')
-  run(94)
+  run(164)
   assert.deepEqual(cues, ['consecrate'])
+  run(190)
+  assert.deepEqual(cues, ['consecrate', 'split'])
   run(185)
-  assert.deepEqual(cues, ['consecrate', 'orbit'])
+  assert.deepEqual(cues, ['consecrate', 'split', 'orbit'])
   assert.deepEqual(done, [])
   run(2)
   assert.deepEqual(done, ['shuffle'])
@@ -213,7 +215,7 @@ test('camera clamps entry and resize against live corners, ignores parallax and 
         corner.set(k & 1 ? 0.0825 : -0.0825, k & 2 ? 0.0019 : -0.0019, k & 4 ? 0.1425 : -0.1425)
         mesh.localToWorld(corner).project(camera)
         assert.ok((1 - Math.abs(corner.x)) * w / 2 >= 16)
-        assert.ok(top - (1 - corner.y) * h / 2 >= 18)
+        assert.ok(top - (1 - corner.y) * h / 2 >= 20)
       }
     }
     assert.ok(Math.abs(camera.rotation.y) < 1e-7)
@@ -279,7 +281,7 @@ test('radial orbit has clear gilt gaps throughout the wheel, all 22/15 GLB boxes
   for (const portrait of [false, true]) {
     deck.layout(portrait)
     phase('shuffle')
-    tick(0.95 + 0.42)
+    tick(ORBIT_START + 0.42)
     let smallest = Infinity
     for (let frame = 0; frame <= 88; frame++) {
       assert.equal(fan.count, portrait ? 15 : 22)
@@ -358,13 +360,13 @@ test('one instanced penumbra batch follows real height and tilt without casting 
   assert.ok(Math.abs(attr.getW(0) - 1.64 * (0.1425 * Math.cos(0.9) + 0.0019 * Math.sin(0.9))) < 1e-6)
 })
 
-test('60 moving compositions share one lens through every lateral stop, synthesis and final push', async t => {
+test('72 moving compositions share one lens through every lateral stop, synthesis and final push', async t => {
   const { deck, tick } = await fixture(t)
   const camera = new T.PerspectiveCamera(55, 1, 0.035, 19)
   const rail = createAtelierCamera(camera, new T.Vector2())
   const point = new T.Vector3()
   let minSide = Infinity, minBottom = Infinity
-  for (const [w, h] of [[1280, 800], [1440, 900], [768, 1024], [390, 844], [320, 568]]) {
+  for (const [w, h] of [[1280, 800], [1440, 900], [768, 1024], [390, 844], [390, 700], [320, 568]]) {
     const top = h - (w < 500 ? 192 : 206)
     camera.aspect = w / h
     for (const spread of spreads) {
@@ -411,7 +413,7 @@ test('60 moving compositions share one lens through every lateral stop, synthesi
     }
   }
   t.diagnostic('side ' + minSide.toFixed(2) + 'px, subtitle ' + minBottom.toFixed(2) + 'px')
-  assert.ok(minSide >= 16 && minBottom >= 18)
+  assert.ok(minSide >= 16 && minBottom >= 20)
 })
 
 test('one constellation batch brightens a causal edge and borrows vertices only for missing links', async t => {
@@ -454,4 +456,51 @@ test('the cabinet bakes one moon shadow per settled slide and no stationary refr
   tick(0, true)
   run(180)
   assert.equal(refreshes(), 3)
+})
+
+test('skip at each beat settles once in finishFrame with no later cue or change of instance order', async t => {
+  const { phase, tick, deck, ceremony, scene, done, cues } = await fixture(t)
+  assert.deepEqual([SPLIT_START, ORBIT_START, SHUFFLE_END], [1.65, 3.55, 5.40])
+  const fan = scene.children.find(o => o.isInstancedMesh && Array.isArray(o.material))
+  for (const time of [0.2, 2.45, 4.37]) {
+    phase('question')
+    phase('shuffle')
+    tick(time)
+    assert.equal(ceremony.skipShuffle(), true)
+    assert.equal(ceremony.skipShuffle(), false)
+    assert.equal(done.length, 0)
+    const before = [...cues]
+    tick(0.016)
+    const matrices = fan.instanceMatrix.array.slice()
+    assert.equal(fan.count, 22)
+    assert.deepEqual(Array.from(fan.userData.indices), Array.from({ length: 22 }, (_, i) => i))
+    tick(6)
+    assert.deepEqual(done, ['shuffle'])
+    assert.deepEqual(cues, before)
+    assert.equal(ceremony.skipShuffle(), false)
+    phase('pick')
+    tick(0.016)
+    assert.deepEqual(fan.instanceMatrix.array, matrices)
+    assert.equal(deck.availableIndex(), 0)
+    done.length = cues.length = 0
+  }
+})
+
+test('split separates two rigid packets and reunites at the precise orbit origin', async t => {
+  const { phase, tick, deck, scene, ceremony } = await fixture(t)
+  const fan = scene.children.find(o => o.isInstancedMesh && Array.isArray(o.material))
+  for (const portrait of [true, false]) {
+    phase('question')
+    deck.layout(portrait)
+    phase('shuffle')
+    tick(SPLIT_START)
+    const origin = fan.instanceMatrix.array.slice(0, fan.count * 16)
+    tick(0.8)
+    assert.equal(ceremony.fx.curl, 1)
+    const split = Array.from({ length: fan.count }, (_, i) => fan.instanceMatrix.array[i * 16 + 12])
+    assert.equal(new Set(split).size, 2)
+    assert.ok(split[0] < -0.15 && split.at(-1) > 0.15)
+    tick(ORBIT_START - ceremony.time)
+    for (let i = 0; i < origin.length; i++) assert.ok(Math.abs(fan.instanceMatrix.array[i] - origin[i]) < 1e-6)
+  }
 })

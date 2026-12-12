@@ -1,4 +1,7 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, provide, reactive, watch } from 'vue'
+import bgmUrl from '../assets/tarot-atelier/atelier-bgm.mp3?url'
+import { createAtelierAudio } from '../three/atelier/audio.js'
+import { observeAtelierViewport } from './atelierViewport.js'
 import { useRouter } from 'vue-router'
 import { buildReadingStory } from '../three/atelier/storyScript.js'
 import { recommendSpread, spreadWhisper } from '../three/atelier/spreadRecommend.js'
@@ -14,8 +17,6 @@ const names = Object.fromEntries(destinations.map(([id, title]) => [id, title]))
 const numerals = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 const whispers = {
   question: '夜色沉下来了。今晚，你想看清什么？',
-  consecrate: '烛火静了。先停一停呼吸，让星盘记下今晚的心事。',
-  orbit: '星轨流转，把那一问安放在牌背里。',
   pick: '别去算第几张。目光在哪张牌背上停住，就伸手请它出来。',
   dealing: '星阵已合。停一停呼吸，我们一张一张揭开。',
   reveal: '轻触牌面，让它自己开口。',
@@ -24,12 +25,13 @@ const whispers = {
 
 export function useTarotAtelier(props, root, canvas) {
   const router = useRouter()
+  let director, listeners, unobserve, bounds, contextLost = false
   let engine, pendingReplay, shuffled, dailyRequest, session = 0, alive = true
   let prefetch, pendingResult, omitNarrative = false
   let manualSpread = false, inspectionTimer
   const s = reactive({
     station: props.initialStation, ready: false, stage: 'loading', fallback: false,
-    cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'question', allow: true,
+    bgmState: 'locked', cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'question', allow: true,
     indexOpen: false, positionHint: '', composing: false,
     inVeil: computed(() => s.station === 'ritual' ? ['question', 'select'].includes(s.phase)
       : s.station === 'yesno' && !s.drawn.length),
@@ -46,7 +48,6 @@ export function useTarotAtelier(props, root, canvas) {
       if (s.busy) return '烛火静了下来，牌面正在连成一句话……'
       if (s.station === 'ritual') {
         if (s.phase === 'select') return s.positionHint || spreadWhisper(s.spread)
-        if (s.phase === 'shuffle') return whispers[s.cue]
         if (s.phase === 'reveal' && s.revealCue) return s.revealCue
         return whispers[s.phase]
       }
@@ -60,7 +61,6 @@ export function useTarotAtelier(props, root, canvas) {
     }),
     prompt: computed(() => {
       const i = s.drawn.length
-      if (s.phase === 'shuffle') return s.cue === 'orbit' ? '星轨洗牌' : '启烛净场'
       if (s.phase === 'pick') return '抽选第' + numerals[i] + '张 · ' + positionLabel(s.spread, i)
       if (s.phase === 'reveal') return '翻开牌面 · ' + s.revealed + ' / ' + i
       return s.spread?.name_cn
@@ -453,9 +453,9 @@ export function useTarotAtelier(props, root, canvas) {
       cycleSpread(e.key === 'ArrowLeft' ? -1 : 1)
     }
     if (e.key !== 'Escape') return
-    if (s.indexOpen) s.indexOpen = false
+    if (s.menu) s.menu = false
+    else if (s.indexOpen) s.indexOpen = false
     else if (s.fullScroll) s.fullScroll = false
-    else if (s.menu) s.menu = false
     else if (s.expanded) closeStory()
     else go('overview')
   }
@@ -489,17 +489,13 @@ export function useTarotAtelier(props, root, canvas) {
     inspect, replay, changeJournal, download, stepStory, jumpStory, jumpStoryToCard,
     replayStory: () => startStory(), closeStory, reopenStory, setSpeaking,
     triggerSpeakPulse(last) { engine?.triggerSpeakPulse(last) },
-    setDialogueBounds(rect) {
-      if (!engine || !canvas.value) return
-      const bounds = canvas.value.getBoundingClientRect()
-      const topBar = root.value.querySelector('.at-top')?.getBoundingClientRect()
-      engine.setDialogueBounds(rect && {
-        top: rect.top - bounds.top, height: rect.height,
-        safe: Math.max(bounds.width < 500 ? 66 : 80, (topBar?.bottom || 0) - bounds.top + 6),
-      })
-    },
+    skipShuffle() { if (s.phase === 'shuffle') engine?.skipShuffle() },
     rotate() { engine?.rotateCard(Math.PI / 0.014, 0) },
-    audio() { s.muted = !s.muted; engine?.setMuted(s.muted) },
+    audio() {
+      s.muted = !s.muted
+      director.setMuted(s.muted)
+      if (!s.muted) director.playBrassTick()
+    },
   })
   provide('atelier', s)
 
@@ -509,7 +505,31 @@ export function useTarotAtelier(props, root, canvas) {
     enter()
   })
 
+  function syncPause() {
+    s.paused = contextLost || Boolean(globalThis.document?.hidden)
+    director.setPaused(s.paused)
+  }
+  watch(() => s.phase === 'shuffle', value => director?.duck('shuffle', value))
+  watch(() => s.expanded, value => director?.duck('reading', value))
+  watch(() => s.busy, value => director?.duck('busy', value))
+
   onMounted(() => {
+    director = createAtelierAudio({ bgmUrl, onState: value => { s.bgmState = value } })
+    s.muted = director.isMuted()
+    s.bgmState = director.state()
+    listeners = new AbortController()
+    const capture = { capture: true, signal: listeners.signal }
+    for (const event of ['pointerdown', 'pointerup', 'click', 'keydown']) {
+      window.addEventListener(event, director.unlock, capture)
+    }
+    globalThis.document?.addEventListener('visibilitychange', syncPause, capture)
+    syncPause()
+    if (root.value) {
+      unobserve = observeAtelierViewport(root.value, value => {
+        bounds = value
+        engine?.setDialogueBounds(value)
+      })
+    }
     window.addEventListener('keydown', onKey)
     loadTarotCatalog().then(({ cards, spreads }) => {
       if (!alive) return
@@ -535,13 +555,19 @@ export function useTarotAtelier(props, root, canvas) {
       if (!alive) return
       try {
         engine = createAtelierEngine(root.value, canvas.value, {
-          ready(muted) { if (!alive) return; s.ready = true; s.muted = muted; s.stage = '0'; enter() },
+          ready() {
+            if (!alive) return
+            s.ready = true
+            s.stage = '0'
+            enter()
+            engine.setDialogueBounds(bounds)
+          },
           streamed(ok) { if (alive) s.stage = ok ? '1' : 'partial' },
           ceremonyDone, revealed, cycleSpread,
           ceremonyCue: kind => { s.cue = kind },
-          pause: value => { s.paused = value },
+          contextLost: value => { contextLost = value; syncPause() },
           select, hover: id => { s.hover = id }, error: fallback,
-        }, s.station)
+        }, s.station, director)
         if (s.spreads.length) engine.setSpreads(s.spreads)
       } catch (error) { fallback(error) }
     }).catch(fallback)
@@ -551,7 +577,10 @@ export function useTarotAtelier(props, root, canvas) {
     alive = false
     reset()
     window.removeEventListener('keydown', onKey)
+    listeners.abort()
+    unobserve?.()
     engine?.dispose()
+    director.dispose()
   })
   return s
 }

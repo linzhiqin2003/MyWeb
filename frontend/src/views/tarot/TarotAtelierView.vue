@@ -19,6 +19,9 @@ const s = useTarotAtelier(props, root, canvas)
 
 <template>
   <main ref="root" class="at-stage" :data-ready="s.ready" :data-stage="s.stage" :data-station="s.station"
+    :data-phase="s.phase" :data-expanded="s.expanded" :data-full-scroll="s.fullScroll"
+    :data-drawn="s.drawn.length" :data-revealed="s.revealed" :data-bgm-state="s.bgmState"
+    :data-shuffle-beat="s.phase === 'shuffle' ? s.cue : ''"
     data-quality="high" data-draw-calls="0" data-triangles="0" data-fps="0" data-loaded-assets="0">
     <canvas ref="canvas" v-show="!s.fallback" aria-label="林间观星阁三维牌桌" />
     <WebglFallback v-if="s.fallback" />

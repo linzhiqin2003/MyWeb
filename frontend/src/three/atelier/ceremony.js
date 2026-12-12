@@ -1,8 +1,9 @@
 import { MathUtils } from 'three'
 
 const { smootherstep } = MathUtils
-export const ORBIT_START = 0.95
-export const SHUFFLE_END = ORBIT_START + 1.85
+export const SPLIT_START = 1.65
+export const ORBIT_START = 3.55
+export const SHUFFLE_END = 5.40
 export const FLIP_TIME = 0.92
 export const CROSS_SLIDE = 0.16
 
@@ -14,9 +15,11 @@ export function orbitPhase(time, portrait) {
 // consumed once, after the deck and the physical station have stepped.
 export function createCeremony(events) {
   let phase = '', elapsed = 0, afterLanding = -1, cue = '', disposed = false
+  let skipped = false
   let beat = '', beatTime = 0, omitNarrative = false, closing = 0
   const fx = { sync: 0, swell: 1, draw: 0, rotation: 0, intensity: 0, echo: 0, curl: 0, ensemble: 0 }
   function start(next) {
+    skipped = false
     phase = next
     elapsed = 0
     afterLanding = -1
@@ -35,12 +38,22 @@ export function createCeremony(events) {
     beatTime = 0
     omitNarrative = offline
   }
+  function skipShuffle() {
+    if (disposed || phase !== 'shuffle' || skipped) return false
+    skipped = true
+    elapsed = SHUFFLE_END
+    return true
+  }
   function tick(dt, reduced) {
     if (disposed) return
     elapsed = reduced ? 10 : elapsed + dt
     beatTime = reduced ? 10 : beatTime + dt
     const shuffle = phase === 'shuffle'
-    if (shuffle && elapsed >= ORBIT_START && cue !== 'orbit') {
+    if (shuffle && !skipped && !reduced && elapsed >= SPLIT_START && cue === 'consecrate') {
+      cue = 'split'
+      events.ceremonyCue(cue)
+    }
+    if (shuffle && !skipped && !reduced && elapsed >= ORBIT_START && cue === 'split') {
       cue = 'orbit'
       events.ceremonyCue(cue)
     }
@@ -52,11 +65,13 @@ export function createCeremony(events) {
     const end = smootherstep(closing, 0, 1)
     const calm = smootherstep(t, 0, 0.16)
     fx.sync = calm * (1 - end)
-    fx.swell = 1 + 0.38 * smootherstep(t, 0.28, 0.65) * (1 - smootherstep(t, 0.75, 1.55))
-    fx.curl = smootherstep(t, 0.65, 1.10) * (1 - end)
-    fx.draw = smootherstep(t, 0.38, 1.10) * (1 - end)
+    const cut = smootherstep(t, SPLIT_START, 2.32) * (1 - smootherstep(t, 2.74, ORBIT_START))
+    const wheel = smootherstep(t, ORBIT_START, ORBIT_START + 0.42) * (1 - smootherstep(t, ORBIT_START + 1.3, SHUFFLE_END))
+    fx.swell = 1 + 0.38 * smootherstep(t, 0.28, 0.65) * (1 - smootherstep(t, 0.75, SPLIT_START)) + 0.15 * wheel
+    fx.curl = (0.55 * smootherstep(t, 0.65, SPLIT_START) + 0.45 * cut + 0.30 * wheel) * (1 - end)
+    fx.draw = smootherstep(t, 0.48, ORBIT_START) * (1 - end)
     fx.rotation = reduced ? 0 : -0.32 * smootherstep(t, ORBIT_START, SHUFFLE_END)
-    fx.intensity = phase === 'reading' ? 0.10 : 0.42 - 0.24 * smootherstep(t, 1.2, SHUFFLE_END)
+    fx.intensity = phase === 'reading' ? 0.10 : 0.18 + 0.14 * cut + 0.31 * wheel
     const resonance = beat === 'narrative' ? 1 : beat === 'opening' && omitNarrative
       ? 1 - smootherstep(beatTime, 1.30, 1.90) : 0
     fx.ensemble = resonance
@@ -65,7 +80,10 @@ export function createCeremony(events) {
   function finishFrame(deck, stations, reduced) {
     if (disposed) return
     let done = ''
-    if (phase === 'shuffle' && elapsed >= SHUFFLE_END) done = phase
+    if (phase === 'shuffle' && elapsed >= SHUFFLE_END) {
+      if (skipped || reduced) deck.settleShuffle()
+      done = phase
+    }
     if (phase === 'dealing' && deck.dealt) {
       if (afterLanding < 0) afterLanding = reduced ? 1 : 0
       deck.setTrace(smootherstep(afterLanding, 0.18, 0.70))
@@ -80,7 +98,7 @@ export function createCeremony(events) {
     }
   }
   return {
-    fx, tick, finishFrame, setBeat, start,
+    fx, tick, finishFrame, setBeat, start, skipShuffle,
     get time() { return elapsed },
     get phase() { return phase },
     dispose() { disposed = true; phase = '' },
