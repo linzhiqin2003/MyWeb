@@ -23,12 +23,24 @@ export function saveJournalEntry(entry) {
   const id = entry.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
   const record = {
     ...entry,
+    // Detach the complete screenplay (including causal links) from Vue's live draw.
+    ...(entry.schema === 2 && {
+      beats: entry.beats.map(b => ({ ...b, linksTo: [...(b.linksTo || [])] })),
+    }),
     id,
     createdAt: entry.createdAt || new Date().toISOString(),
   };
   const next = [record, ...readAll().filter((item) => item.id !== id)];
   writeAll(next);
   return record;
+}
+
+export function attachReadingId(id, readingId) {
+  const entries = readAll();
+  const record = entries.find(entry => entry.id === id);
+  if (!record) return; // Deleted while the commit was in flight.
+  record.reading_id = readingId;
+  writeAll(entries);
 }
 
 export function removeJournalEntry(id) {

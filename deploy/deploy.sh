@@ -69,12 +69,12 @@ python manage.py collectstatic --noinput
 echo -e "${YELLOW}🎨 6. 构建前端...${NC}"
 cd ~/KitchenBook/frontend
 npm install --silent
-npm run build
+NODE_OPTIONS="--max-old-space-size=768" npm run build
 
 echo -e "${YELLOW}🧾 6.1 构建 Receipts 前端...${NC}"
 cd ~/KitchenBook/receipts-frontend
 npm install --silent
-npm run build
+NODE_OPTIONS="--max-old-space-size=768" npm run build
 
 echo -e "${YELLOW}🌐 6.2 同步 Nginx 配置...${NC}"
 # 仓库里的 deploy/nginx.conf 长期是「孤儿模板」：部署从不拷贝它，生产的

@@ -1,0 +1,737 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { CardTextureCache } from './cardTextures.js'
+import { computeFanCards, TABLE_SURFACE_Y, CARD_WIDTH, CARD_HEIGHT } from './spreadLayout.js'
+import { createCardShadowMaterial } from './shaders.js'
+import { dampAlpha } from './navigation.js'
+import { tableSlots, previewSlots, previewEnvelope, prepareStoryEnvelope, storySlots, poseStoryCard } from './storyFraming.js'
+import { createPreviewMorph } from './previewMorph.js'
+import { createDeckEffects } from './deckEffects.js'
+import { CROSS_SLIDE, FLIP_TIME, orbitPhase, ORBIT_START } from './ceremony.js'
+
+const { smootherstep } = T.MathUtils
+const PI = Math.PI
+const ease = t => t * t * (3 - 2 * t)
+const clamp = x => Math.max(0, Math.min(1, x))
+const mix = (a, b, t) => a + (b - a) * t
+const preview = { card_count: 3, layout: [{ x: 20, y: 50 }, { x: 50, y: 50 }, { x: 80, y: 50 }] }
+
+// GLTFLoader splits Blender's three material slots into separate primitives.
+// Preserve the authored UVs and merge once in material order for the entire pool.
+function sharedCard(model, cache) {
+  const parts = {}
+  model.traverse(obj => { if (obj.isMesh) parts[obj.material.name] = obj })
+  const { CardFront, CardBack, CardGoldEdge } = parts
+  const geometry = mergeGeometries([CardFront.geometry, CardBack.geometry, CardGoldEdge.geometry], true)
+  const back = CardBack.material
+  back.map = cache.getBack()
+  back.emissiveMap = back.map
+  back.emissive.setScalar(0.28)
+  const front = CardFront.material
+  front.emissive.setScalar(0.54)
+  front.roughness = 0.83
+  const edge = CardGoldEdge.material
+  return { geometry, back, front, edge }
+}
+
+export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony, cue }) {
+  const cache = new CardTextureCache({ maxAniso, upload })
+  const { geometry, front, back, edge } = sharedCard(model, cache)
+  front.map = front.emissiveMap = back.map
+  const fan = new T.InstancedMesh(geometry, [front, back, edge], 22)
+  fan.frustumCulled = false
+  fan.boundingSphere = new T.Sphere(new T.Vector3(0, 0.94, 0), 1.25)
+  fan.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const shadowPlane = new T.PlaneGeometry(1, 1).rotateX(-PI / 2)
+  const shadowData = new T.InstancedBufferAttribute(new Float32Array(34 * 4), 4).setUsage(T.DynamicDrawUsage)
+  shadowPlane.setAttribute('aShadow', shadowData)
+  const shade = new T.InstancedMesh(shadowPlane, createCardShadowMaterial(), 34)
+  const shadowMatrix = new T.Matrix4()
+  shade.frustumCulled = false
+  shade.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const tmp = new T.Object3D()
+  const fx = createDeckEffects(scene)
+  const morph = createPreviewMorph(fx)
+  const instance = new T.Matrix4()
+  const projected = new T.Vector3()
+  const previews = new Map()
+  let catalog = [], union = null, gathering = false
+  const pool = [], pickables = []
+  const flat = new T.Quaternion(), radial = new T.Quaternion(), orbitTilt = new T.Quaternion()
+  const xAxis = new T.Vector3(1, 0, 0), yAxis = new T.Vector3(0, 1, 0)
+  const zAxis = new T.Vector3(0, 0, 1)
+  const reverse = new T.Quaternion().setFromAxisAngle(zAxis, PI)
+  orbitTilt.setFromAxisAngle(xAxis, 0.175)
+  const live = { shimmer: 0, mesh: null, weight: 0, hover: null }
+  const lifts = new Float32Array(22)
+  const sources = new Int8Array(22)
+  const selection = { kind: '', index: 0 }
+  scene.add(fan, shade)
+
+  function makeCard() {
+    const face = front.clone()
+    const glint = edge.clone()
+    const sweep = { value: -1 }
+    glint.onBeforeCompile = shader => {
+      shader.uniforms.uSweep = sweep
+      shader.vertexShader = 'varying float vEdge;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vEdge = position.z / 0.285 + 0.5;')
+      shader.fragmentShader = 'uniform float uSweep; varying float vEdge;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight += vec3(1.0,0.63,0.18) * 2.0 * (1.0-smoothstep(0.0,0.16,abs(vEdge-uSweep)));\n#include <opaque_fragment>')
+    }
+    const mesh = new T.Mesh(geometry, [face, back, glint])
+    mesh.visible = false
+    scene.add(mesh)
+    return { mesh, face, glint, sweep, source: -1, start: new T.Vector3(), scale: 1, yaw: 0,
+      action: '', t: 0, duration: 1, reversed: false, shown: false }
+  }
+  const single = makeCard()
+  for (let i = 0; i < 10; i++) pool.push(makeCard())
+  const all = [...pool, single]
+  let station = 'overview', phase = '', mobile = false, spread = preview
+  let crossing = -1, under = -1, slideTime = 0
+  let slots = [], arc = [], count = 0, hover = -1, returning = null
+  let shuffle = -1, clock = 0, pitch = 0, yaw = 0, yawGoal = 0, pitchGoal = 0
+  let singleTarget = null, spotlight = -1, ensembleLift = false, phone = false
+  let story = [], envelope, envelopeWidth, advanceBounds, entryTime = 0, lead = 0, echo = 0, lastChime = -10
+  let lastUndertone = -10, motion = 0
+  let dealt = false, unveiled = false, disposed = false, focusIndex = -1
+  const starts = new Float32Array(10)
+  const hoverPoint = new T.Vector3()
+  const spotWeights = new Float32Array(10)
+
+  function setSpreads(spreads) {
+    catalog = spreads
+    previews.clear()
+    for (const item of spreads) previews.set(item, previewSlots(item, mobile, phone))
+    union = null
+  }
+
+  function previewSpread(definition) {
+    spread = definition
+    phase = 'select'
+    if (!previews.has(spread)) {
+      previews.set(spread, previewSlots(spread, mobile, phone))
+      union = null
+    }
+    morph.begin(spread, previews.get(spread))
+  }
+
+  function layout(portrait, narrow = portrait) {
+    const changed = mobile !== portrait || phone !== narrow
+    phone = narrow
+    mobile = portrait
+    arc = computeFanCards(mobile ? 15 : 22, { isPortrait: mobile })
+    for (const f of arc) {
+      if (mobile) {
+        f.z += 0.087
+        f.scale = 1.16
+        f.y += 0.014
+      } else {
+        f.y += 0.006
+        f.x *= 1.08
+        f.scale = 0.92
+      }
+    }
+    slots = tableSlots(spread, mobile)
+    crossing = slots.findIndex(slot => slot.overlay)
+    under = crossing < 0 ? -1 : slots.findIndex(slot =>
+      !slot.overlay && slot.x === slots[crossing].x && slot.z === slots[crossing].z)
+    story = storySlots(spread, phone)
+    envelope = advanceBounds = null
+    if (changed) setSpreads(catalog)
+    if (phase === 'select') {
+      if (changed) previewSpread(spread)
+    } else if (gathering) {
+      if (changed) morph.begin(spread, null, undefined, arc.length)
+    } else if (phase !== 'question') fx.layout(spread, slots)
+    // Remap occupied fan indices when rotating from desktop to a narrower fan.
+    sources.fill(0)
+    for (let i = 0; i < count; i++) {
+      let index = pool[i].source % arc.length
+      if (index < 0) continue
+      while (sources[index]) index = (index + 1) % arc.length
+      sources[index] = 1
+      pool[i].source = index
+    }
+    if (returning) {
+      returning.source %= arc.length
+      while (sources[returning.source]) returning.source = (returning.source + 1) % arc.length
+      sources[returning.source] = 1
+    }
+    if (station === 'daily') singleTarget = [-1.91, 1.52, -1.38, 0.29, mobile ? 1.22 : 1.38]
+    if (station === 'yesno') singleTarget = mobile ? [1.86, 1.13, -1.55, -0.22, 1.06] : [1.56, 1.37, -1.67, -0.21, 1.34]
+    if (station === 'codex') singleTarget = mobile ? [0, 1.82, -2.01, 0, 1.75] : [-0.24, 1.57, -1.96, 0, 2.1]
+  }
+
+  function faceUp(item, card, reversed, animated) {
+    item.face.map = item.face.emissiveMap = cache.getFace(card.img)
+    item.reversed = reversed
+    item.shown = true
+    if (animated) {
+      item.action = 'flip'
+      item.duration = item === single ? 0.70 : FLIP_TIME
+      item.t = 0
+      item.delay = 0
+    }
+  }
+
+  function reset() {
+    morph.clear()
+    gathering = false
+    back.emissive.setScalar(0.28)
+    live.shimmer = 0
+    count = slideTime = 0
+    hover = shuffle = spotlight = -1
+    ensembleLift = false
+    lastUndertone = lastChime = -10
+    spotWeights.fill(0)
+    starts.fill(0)
+    returning = null
+    lifts.fill(0)
+    live.mesh = live.hover = null
+    live.weight = entryTime = echo = 0
+    focusIndex = -1
+    dealt = unveiled = false
+    fx.cancel()
+    for (const item of all) {
+      item.shown = item.reversed = false
+      item.source = -1
+      item.delay = 0
+      item.mesh.visible = false
+      item.action = ''
+      item.face.map = item.face.emissiveMap = back.map
+      item.face.emissive.setScalar(0.54)
+      item.mesh.material[2] = edge
+    }
+  }
+
+  function setStation(next, portrait = mobile, narrow = portrait) {
+    const entering = station === 'overview' && next === 'ritual'
+    reset()
+    station = next
+    phase = next === 'ritual' ? 'question' : ''
+    spread = preview
+    singleTarget = null
+    layout(portrait, narrow)
+    if (phase === 'question') morph.begin(spread, null, entering ? arc : undefined)
+  }
+
+  function setRitualState(next, definition) {
+    const previewing = phase === 'select' || phase === 'question'
+    if (next === 'question' || next === 'select') {
+      // A new reading releases the dealt pool once. Edits and browsing
+      // never destroy the live origins of an interrupted morph.
+      if (!previewing) reset()
+      if (next === 'select') previewSpread(definition || preview)
+      else if (phase !== 'question') {
+        phase = next
+        morph.begin(spread, null)
+      }
+      return
+    }
+    if (phase === 'shuffle' && next !== 'shuffle') shuffle = -1
+    if (next === 'reading') entryTime = 0
+    if (next === 'reveal' || next === 'reading') focusIndex = -1
+    phase = next
+    if (previewing || gathering || (definition && definition !== spread)) {
+      spread = definition || spread
+      gathering = next === 'shuffle' && previewing
+      layout(mobile, phone)
+      if (gathering) morph.begin(spread, null, undefined, arc.length)
+      else fx.trace(0)
+    }
+    hover = -1
+  }
+
+  function flight(item, action, duration) {
+    item.action = action
+    item.duration = duration
+    item.t = 0
+    item.start.copy(item.mesh.position)
+    item.yaw = item.mesh.rotation.y
+    item.scale = item.mesh.scale.x
+  }
+  function placeCard(index, card) {
+    if (count >= slots.length || !arc[index] || sources[index] || shuffle >= 0) return false
+    if (returning) { sources[returning.source] = 0; returning = null }
+    const item = pool[count++]
+    const f = arc[index]
+    if (card?.img) cache.getFace(card.img)
+    item.source = index
+    item.mesh.material[2] = item.glint
+    focusIndex = count - 1
+    sources[index] = 1
+    hover = -1
+    item.mesh.position.set(f.x, f.y + lifts[index] * 0.045, f.z)
+    item.mesh.rotation.set(0, f.rotY, PI, 'YXZ')
+    item.mesh.scale.setScalar(f.scale)
+    flight(item, 'deal', 0.48)
+    audio.playDealCard()
+    return true
+  }
+  function undoCard(index) {
+    if (index < 0 || index >= count) return
+    if (returning) sources[returning.source] = 0
+    fx.cancel()
+    focusIndex = -1
+    returning = pool.splice(index, 1)[0]
+    pool.splice(--count, 0, returning)
+    flight(returning, 'undo', 0.42)
+    for (let i = index; i < count; i++) flight(pool[i], 'deal', 0.35)
+    audio.playDealCard()
+  }
+  function replayJournalReading(definition, cards) {
+    reset()
+    phase = 'reading'
+    spread = definition
+    layout(mobile, phone)
+    entryTime = 0.78
+    fx.trace(1)
+    count = Math.min(cards.length, slots.length)
+    for (let i = 0; i < count; i++) faceUp(pool[i], cards[i], cards[i].reversed, false)
+  }
+  function setSingle(card, reversed = false, animate = true) {
+    single.mesh.visible = true
+    if (!card) {
+      single.action = ''
+      single.shown = single.reversed = false
+      return
+    }
+    const inspect = station === 'codex'
+    faceUp(single, card, reversed, animate && !inspect)
+    if (inspect) {
+      yaw = pitch = yawGoal = pitchGoal = 0
+      single.action = 'inspect'
+      single.duration = 0.76
+      single.t = 0
+      if (animate) audio.playDealCard()
+    }
+  }
+  function advance(item, dt, reduced) {
+    if (!item.action) return 1
+    if (!reduced && item.delay > 0) {
+      item.delay -= dt
+      if (item.delay > 0) return 0
+      dt = -item.delay
+    }
+    item.t = reduced ? 1 : clamp(item.t + dt / item.duration)
+    if (item.t === 1) {
+      if (item.action === 'undo') {
+        sources[item.source] = 0
+        returning = null
+      }
+      item.mesh.material[2] = edge
+      item.action = ''
+    }
+    return ease(item.t)
+  }
+  function shadow(card, spot = 0) {
+    // Support along a unit axis equals the sum of absolute projected half-edges:
+    // exactly the extrema of all eight transformed corners, without allocations.
+    const m = card.matrix.elements
+    const scale = card.scale.x
+    if (scale < 0.001) return
+    const w = CARD_WIDTH / 2, l = CARD_HEIGHT / 2, d = 0.0019
+    const height = Math.max(0, m[13] - TABLE_SURFACE_Y)
+    const vertical = Math.abs(m[1]) * w + Math.abs(m[5]) * d + Math.abs(m[9]) * l
+    const near = Math.max(0, height - vertical)
+    const tilt = 1 - Math.min(1, Math.abs(m[5]) / scale)
+    const softness = 0.007 + Math.min(0.085, 0.28 * near + 0.09 * height + 0.022 * tilt)
+    const opacity = 0.58 / (1 + 7 * near + 2 * height + 1.4 * tilt)
+    // Orient the footprint along the projected long edge. It remains defined
+    // throughout the Z-axis flip, even when the short edge is exactly vertical.
+    const len = Math.sqrt(m[8] * m[8] + m[10] * m[10])
+    const sin = len > 1e-6 ? m[8] / len : 0
+    const cos = len > 1e-6 ? m[10] / len : 1
+    const halfX = Math.abs(m[0] * cos - m[2] * sin) * w + Math.abs(m[4] * cos - m[6] * sin) * d
+    const halfZ = len * l + Math.abs(m[0] * sin + m[2] * cos) * w + Math.abs(m[4] * sin + m[6] * cos) * d
+    const sx = 2 * (halfX + softness), sz = 2 * (halfZ + softness)
+    // Broad pool at (0,1.86,.10); keep the moving face light under 34mm.
+    const poolCast = Math.min(0.105, 0.34 * height / Math.max(0.4, 1.86 - m[13]))
+    const rim = Math.min(0.034, height * 0.15) * spot / scale
+    const x = m[12] * (1 + poolCast) - m[4] * rim
+    const z = m[14] + (m[14] - 0.10) * poolCast - m[6] * rim
+    shadowMatrix.set(cos * sx, 0, sin * sz, x,
+      0, 1, 0, TABLE_SURFACE_Y + 0.001,
+      -sin * sx, 0, cos * sz, z,
+      0, 0, 0, 1)
+    shadowData.setXYZW(shade.count, opacity, softness, halfX, halfZ)
+    shade.setMatrixAt(shade.count++, shadowMatrix)
+  }
+  function tickPreview(dt, reduced) {
+    morph.tick(dt, reduced)
+    live.shimmer = morph.shimmer
+    const intensity = phase === 'select' ? 0.105 : 0.28
+    back.emissive.setScalar(mix(back.emissive.r, intensity, reduced || morph.settled ? 1 : dampAlpha(13, dt)))
+    const cards = morph.cards
+    let n = 0
+    for (let i = 0; i < cards.length; i++) {
+      const p = cards[i]
+      if (p.scale < 0.001) continue
+      tmp.position.set(p.x, p.y, p.z)
+      tmp.rotation.set(p.rotX || 0, p.rotY, PI, 'YXZ')
+      tmp.scale.setScalar(p.scale)
+      tmp.updateMatrix()
+      fan.userData.indices[n] = i < spread.card_count ? i : -1
+      fan.setMatrixAt(n++, tmp.matrix)
+      // A resting pile casts one contact shade, not 22 superimposed ones.
+      if (cards.length <= 10 || i === 0 || Math.abs(p.x) + Math.abs(p.z) > 0.001) shadow(tmp)
+    }
+    fan.count = n
+    fan.instanceMatrix.needsUpdate = true
+  }
+
+  function tickFan(dt, reduced) {
+    let n = 0
+    const orbit = shuffle >= 0
+    const time = (ceremony ? ceremony.time : shuffle) - ORBIT_START
+    const radius = mobile ? 0.325 : 0.49
+    const phaseAngle = orbitPhase(time, mobile)
+    if (orbit && !ceremony) shuffle += dt
+    if (orbit && !reduced && dt > 0) {
+      // Angular speed through the orbit and the representative outer edge
+      // travelling back to the fan. One brush per group, never per instance.
+      const sweep = radius * (phaseAngle - orbitPhase(time - dt, mobile))
+      const unwind = smootherstep(time, 1.36, 1.75) - smootherstep(time - dt, 1.36, 1.75)
+      motion = (0.31 * sweep + 0.15 * unwind) / dt
+    }
+    live.hover = null
+    for (let i = 0; i < arc.length; i++) {
+      if (sources[i]) continue
+      const f = arc[i]
+      lifts[i] += ((hover === i ? 1 : 0) - lifts[i]) * (reduced ? 1 : dampAlpha(16, dt))
+      const lift = lifts[i]
+      let x = f.x, y = f.y + lift * 0.045, z = f.z, angle = f.rotY, scale = f.scale
+      if (i === hover) live.hover = hoverPoint.set(x, y, z)
+      tmp.rotation.set(f.rotX + lift * 0.19, angle, PI, 'YXZ')
+      if (orbit && !reduced) {
+        const theta = 2 * PI * i / arc.length + phaseAngle
+        const wave = smootherstep(time, i * 0.012, 0.42)
+        const settle = time < 0
+          ? 1 - smootherstep(time + ORBIT_START, 0.16 + i * 0.009, 0.83)
+          : smootherstep(time, 1.3 + 0.14 * i / arc.length, 1.75)
+        const side = Math.sin(theta) * radius
+        x = mix(mix(0, radius * Math.cos(theta), wave), x, settle)
+        y = mix(mix(0.825 + i * 0.004, 1.10 - side * Math.sin(0.175), wave), y, settle)
+        z = mix(mix(0.07, -0.08 + side * Math.cos(0.175), wave), z, settle)
+        scale = mix(mix(0.78, mobile ? 0.50 : 0.62, wave), scale, settle)
+        flat.copy(tmp.quaternion)
+        radial.setFromAxisAngle(yAxis, PI / 2 - theta).premultiply(orbitTilt).multiply(reverse)
+        tmp.quaternion.copy(reverse).slerp(radial, wave).slerp(flat, settle)
+      } else if (phase === 'reading') {
+        const retreat = smootherstep(entryTime, 0.13 * i / arc.length, 0.42)
+        scale *= 1 - retreat
+        x *= 1 - retreat * 0.35
+        z += retreat * (mobile ? 0.22 : -0.20)
+        y += Math.sin(retreat * PI) * 0.055
+      }
+      tmp.position.set(x, y, z)
+      tmp.scale.setScalar(scale)
+      tmp.updateMatrix()
+      fan.userData.indices[n] = i
+      fan.setMatrixAt(n++, tmp.matrix)
+      shadow(tmp)
+    }
+    fan.count = n
+    fan.instanceMatrix.needsUpdate = true
+  }
+  fan.userData.indices = new Int8Array(22)
+
+  function tickSlot(item, slot, dt, reduced, index, entry) {
+    const { mesh, action } = item
+    const previous = item.t * FLIP_TIME
+    const t = advance(item, dt, reduced)
+    const arcHeight = Math.sin(PI * t)
+    let x = slot.x, y = slot.y, z = slot.z, angle = slot.rotY, size = slot.scale
+    if (index === crossing && slideTime > 0) {
+      // The empty diagonal between the right and lower arms of the cross.
+      const slide = smootherstep(slideTime, 0, CROSS_SLIDE) * size
+      x += 0.28 * slide
+      z += 0.33 * slide
+    }
+    let flip = item.shown ? 0 : PI
+    if (action === 'deal' || action === 'undo') {
+      x = mix(item.start.x, x, t)
+      y = mix(item.start.y, y, t) + arcHeight * 0.19
+      z = mix(item.start.z, z, t)
+      angle = mix(item.yaw, angle, t) + arcHeight * 0.23
+      size = mix(item.scale, size, t)
+      item.sweep.value = 1.32 * t - 0.16
+      if (action === 'deal' && !item.action) {
+        if (!reduced) fx.burst(index)
+        audio.playLanding?.()
+        cue?.('land', index)
+      }
+    } else if (action === 'flip') {
+      const seconds = item.t * FLIP_TIME
+      if (!previous && seconds > 0) {
+        focusIndex = index
+        cue?.('anticipate', index)
+      }
+      // Accelerate to edge-on at 455ms, then ease into the final quarter turn.
+      const p = clamp((seconds - 0.14) / 0.63)
+      const rotation = p < 0.5 ? 4 * p ** 3 : 1 - 4 * (1 - p) ** 3
+      flip = PI * (1 - rotation)
+      if (item.reversed) angle += PI * rotation
+      y += 0.028 * smootherstep(seconds, 0, 0.14) * (1 - smootherstep(seconds, 0.77, FLIP_TIME))
+        + (0.08 * size + 0.03) * Math.sin(PI * rotation)
+      if (!reduced && previous < 0.14 && seconds >= 0.14 && clock - lastUndertone > 0.2) {
+        audio.playUndertone?.()
+        lastUndertone = clock
+      }
+      if (previous < 0.52 && seconds >= 0.52) {
+        if (clock - lastChime > 0.23) {
+          lastChime = clock
+          audio.playRevealChime(item.reversed)
+        }
+        cue?.('readable', index)
+      }
+      if (!item.action && focusIndex === index) cue?.('settle', index, item.reversed)
+    } else if (item.shown && index >= 0 && phase === 'reading') {
+      const active = spotlight === index
+      const weight = mix(starts[index], Number(active), smootherstep(lead, active ? 0.12 : 0, active ? 0.60 : 0.52))
+      spotWeights[index] = weight
+      poseStoryCard(mesh, story[index], weight, item.reversed, echo, slot, entry)
+      item.face.emissive.setScalar(0.54 + weight * 0.04)
+      mesh.updateMatrix()
+      shadow(mesh, weight)
+      return
+    } else if (item.reversed) angle += PI
+    if (!reduced && dt > 0 && (action === 'deal' || action === 'undo' || (index === crossing && phase === 'reveal'))) {
+      const pos = mesh.position
+      const speed = Math.hypot(x - pos.x, y - pos.y, z - pos.z) / dt
+      motion = Math.max(motion, speed * (action === 'deal' || action === 'undo' ? 0.32 : 0.15))
+    }
+    mesh.position.set(x, y, z)
+    mesh.quaternion.setFromAxisAngle(yAxis, angle).multiply(flat.setFromAxisAngle(zAxis, flip))
+    mesh.scale.setScalar(size)
+    if (action === 'flip' && !reduced && previous < 0.455 && item.t * FLIP_TIME >= 0.455) {
+      fx.emit(mesh, clock)
+      cue?.('glint', index)
+    }
+    mesh.updateMatrix()
+    shadow(mesh, action === 'flip' ? smootherstep(item.t, 0.50, 0.82) : 0)
+  }
+
+  function tickSingle(dt, reduced) {
+    const { mesh, action } = single
+    const t = advance(single, dt, reduced)
+    const p = singleTarget
+    const a = reduced ? 1 : dampAlpha(18, dt)
+    yaw += (yawGoal - yaw) * a
+    pitch += (pitchGoal - pitch) * a
+    const spin = station === 'codex'
+    if (spin) {
+      const progress = action === 'inspect' ? single.t : 1
+      const draw = action === 'inspect' ? smootherstep(progress, 0, 0.44) : 1
+      const present = action === 'inspect' ? smootherstep(progress, 0.34, 1) : 1
+      const liftArc = action === 'inspect' ? Math.sin(present * PI) * 0.055 : 0
+      const idleFloat = reduced ? 0 : Math.sin(clock * 1.5) * 0.009 * present
+      mesh.position.set(
+        mix(0, p[0], present),
+        mix(mix(1.60, 1.68, draw), p[1], present) + liftArc + idleFloat,
+        mix(mix(-2.90, -2.52, draw), p[2], present),
+      )
+      mesh.rotation.set(
+        mix(0.06, PI / 2 - 0.04, present) + pitch,
+        p[3] + yaw + (1 - present) * draw * 0.16,
+        0,
+        'YXZ',
+      )
+      mesh.scale.setScalar(mix(0.92, p[4], present))
+      return
+    }
+    mesh.position.set(p[0], p[1] + (reduced ? 0 : Math.sin(clock * 1.5) * 0.009),
+      p[2] + (action === 'flip' ? 0.07 * Math.sin(t * PI) : 0))
+    const flip = single.shown ? PI * (1 - t) : PI
+    mesh.rotation.set(PI / 2 - 0.12, p[3], 0, 'YXZ')
+    mesh.rotateY(single.reversed ? PI * t : 0)
+    mesh.rotateZ(flip)
+    mesh.scale.setScalar(p[4])
+  }
+
+  function tick(dt, reduced) {
+    if (disposed) return
+    if (!reduced) clock += dt
+    // Once the velvet is still, keep the instance buffers and hit map intact.
+    // Only the brass pulse needs the clock until the next retarget or resize.
+    if ((phase === 'question' || phase === 'select') && morph.settled) {
+      fx.pulseRings(clock)
+      return
+    }
+    motion = 0
+    live.shimmer = 0
+    let picks = 0
+    shade.count = 0
+    const reading = phase === 'reading'
+    const table = station === 'overview' || station === 'ritual' || reading
+    const idle = !phase || phase === 'select' || phase === 'question'
+    if (gathering && (reduced || (ceremony ? ceremony.time : shuffle) >= ORBIT_START)) {
+      gathering = false
+      fx.trace(0)
+      fx.layout(spread, slots)
+      back.emissive.setScalar(0.28)
+    }
+    const previewing = station === 'ritual' && (idle || gathering)
+    if (reading) {
+      entryTime = reduced ? 0.78 : Math.min(0.78, entryTime + dt)
+      const before = lead
+      lead = reduced ? 1 : lead + dt
+      if (!reduced && spotlight >= 0 && before < 0.31 && lead >= 0.31) cue?.('glint', spotlight)
+      const target = 0.20 * (ceremony ? ceremony.fx.ensemble : Number(ensembleLift))
+      echo += (target - echo) * (reduced ? 1 : dampAlpha(8, dt))
+    }
+    const entry = reading ? smootherstep(entryTime, 0, 0.78) : 0
+    const resonance = ceremony?.fx.echo || 0
+    fan.visible = table && (!reading || (entryTime < 0.42 && pool[0].source >= 0))
+    if (fan.visible) {
+      if (previewing) {
+        tickPreview(dt, reduced)
+        if (gathering && !ceremony) shuffle += dt
+        if (phase === 'select') pickables[picks++] = fan
+      } else tickFan(dt, reduced)
+      if (phase === 'pick' && shuffle < 0) pickables[picks++] = fan
+    }
+    dealt = unveiled = count > 0 && count === slots.length
+    if (phase === 'reveal' && under >= 0) {
+      const moving = pool[under].action === 'flip' || pool[crossing].action === 'flip'
+      slideTime = reduced ? 0 : T.MathUtils.clamp(slideTime + (moving ? dt : -dt), 0, CROSS_SLIDE)
+      if (slideTime > 0) unveiled = false
+    }
+    for (let i = 0; i < pool.length; i++) {
+      const item = pool[i]
+      const undo = returning === item
+      item.mesh.visible = table && !idle && (undo || i < count)
+      if (item.mesh.visible) {
+        tickSlot(item, undo ? arc[item.source] : slots[i], dt, reduced, undo ? -1 : i, entry)
+        if (item.action) dealt = false
+        if (!item.shown || item.action) unveiled = false
+        if (!idle && !undo && !item.action && ((!item.shown && (phase === 'pick' || phase === 'reveal')) ||
+            (item.shown && reading))) {
+          item.mesh.userData.index = i
+          pickables[picks++] = item.mesh
+        }
+      }
+      if (!idle && !gathering && i < slots.length) {
+        fx.slot(i, slots[i], story[i], entry, reading ? spotlight === i : count === i,
+          i < count, spotWeights[i], resonance, dt, reduced)
+      }
+    }
+    live.mesh = pool[reading ? spotlight : focusIndex]?.mesh || null
+    if (previewing) fx.tick(clock, morph.visible, 0, morph.opacity, null)
+    else fx.tick(clock, table && !idle, resonance, reading ? (ceremony?.fx.draw ?? 1) * 0.52 : 0.76, live.mesh)
+    live.weight = reading ? spotWeights[spotlight] || 0 : phase === 'reveal' && live.mesh
+      ? smootherstep(pool[focusIndex].t, 0.50, 0.82) : 0
+    shade.visible = shade.count > 0
+    shade.instanceMatrix.needsUpdate = shadowData.needsUpdate = true
+    if (single.mesh.visible && singleTarget) {
+      tickSingle(dt, reduced)
+      if ((station === 'daily' && !single.shown) || station === 'codex') pickables[picks++] = single.mesh
+    }
+    if (motion > 0.06) audio.playCardMotion?.(clamp(motion))
+    pickables.length = picks
+  }
+
+  function hit(intersection) {
+    const obj = intersection.object
+    selection.kind = obj === fan ? (phase === 'select' ? 'preview' : 'fan') : obj === single.mesh ? station : 'slot'
+    selection.index = obj === fan ? fan.userData.indices[intersection.instanceId] : obj.userData.index
+    return selection
+  }
+
+  // Use the exact GLB first (especially the overlapping Celtic pair). On
+  // touch-only misses, give small projected cards a 44 CSS pixel target.
+  function nearbyPreview(pointer, camera, width, height) {
+    if (phase !== 'select') return
+    let best = Infinity, index = -1
+    for (let i = 0; i < fan.count; i++) {
+      if (fan.userData.indices[i] < 0) continue
+      fan.getMatrixAt(i, instance)
+      projected.setFromMatrixPosition(instance).project(camera)
+      const dx = (projected.x - pointer.x) * width / 2
+      const dy = (projected.y - pointer.y) * height / 2
+      const d = dx * dx + dy * dy
+      if (Math.abs(dx) <= 22 && Math.abs(dy) <= 22 && d < best) {
+        best = d
+        index = fan.userData.indices[i]
+      }
+    }
+    if (index >= 0) return { kind: 'preview', index }
+  }
+  return {
+    layout, tick, pickables, hit, setStation, setRitualState, placeCard, undoCard, replayJournalReading,
+    live, setSpreads, previewSpread, nearbyPreview,
+    previewBounds() {
+      if (!previews.size) previews.set(preview, previewSlots(preview, mobile, phone))
+      return union ??= previewEnvelope(previews.values(), phone)
+    },
+    includePreviewBounds(bounds) {
+      for (let i = 0; i < fan.count; i++) {
+        fan.getMatrixAt(i, instance)
+        bounds.instance(instance)
+      }
+    },
+    storyX(index) { return story[index]?.x ?? 0 },
+    storyBounds(width, warm = false) {
+      if (width !== envelopeWidth) {
+        envelopeWidth = width
+        envelope = advanceBounds = null
+      }
+      if (!envelope) {
+        advanceBounds ??= prepareStoryEnvelope(story, phone, width)
+        do { envelope = advanceBounds() } while (!warm && !envelope)
+        if (envelope) advanceBounds = null
+      }
+      return envelope
+    },
+    get dealt() { return dealt },
+    get unveiled() { return unveiled },
+    includeCards(bounds) {
+      for (let i = 0; i < count; i++) bounds.card(pool[i].mesh)
+    },
+    setTrace: fx.trace,
+    positionAt(index) { return pool[index]?.mesh.position },
+    setSpotlight(index = -1, ensemble = false, linksTo = []) {
+      fx.connect(index, linksTo)
+      starts.set(spotWeights)
+      lead = 0
+      spotlight = index
+      ensembleLift = ensemble
+    },
+    setDailyCard: setSingle, setYesNoCard: setSingle, setCodexCard: setSingle,
+    preload(card) { if (card?.img) cache.getFace(card.img) },
+    triggerShuffle() { shuffle = 0 },
+    availableIndex() {
+      for (let i = 0; i < arc.length; i++) if (!sources[i]) return i
+      return -1
+    },
+    revealCard(index, card, reversed, delay = 0) {
+      if (pool[index].shown) return
+      faceUp(pool[index], card, reversed, true)
+      // Reversing the returning slide is safe even for two rapid manual picks.
+      if (under >= 0 && (index === under || index === crossing)) delay += CROSS_SLIDE - slideTime
+      pool[index].delay = delay
+    },
+    hover(index) {
+      if (index !== hover && index >= 0) audio.playHoverTick()
+      hover = index
+    },
+    rotate(dx, dy) { yawGoal += dx * 0.014; pitchGoal += dy * 0.014 },
+    restoreEnvironment(texture) {
+      front.envMap = back.envMap = edge.envMap = texture
+      for (const item of all) item.face.envMap = item.glint.envMap = texture
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      reset()
+      for (const item of all) {
+        item.face.map = item.face.emissiveMap = null
+        item.glint.dispose()
+      }
+      back.map = back.emissiveMap = front.map = front.emissiveMap = null
+      cache.dispose()
+    },
+  }
+}

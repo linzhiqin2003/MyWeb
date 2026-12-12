@@ -70,3 +70,11 @@ software-tools-summaries-zh/
 # submodule 提交（.gitmodules 里没有对应 url），导致 CI checkout 的
 # post-job cleanup 阶段 `git submodule foreach` 报 exit code 128
 .claude/worktrees/
+
+# Blender 生成的中间二进制与验收截图（保留构建脚本 .py，产出的 GLB 位于 frontend/src/assets/tarot-atelier/）
+art/tarot-atelier/blend/
+art/tarot-atelier/renders/
+art/tarot-atelier/textures/
+art/tarot-atelier/verify-screenshots/
+art/tarot-atelier/character/renders/
+art/tarot-atelier/character/*.blend

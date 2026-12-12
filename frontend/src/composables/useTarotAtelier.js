@@ -1,0 +1,550 @@
+import { computed, markRaw, onBeforeUnmount, onMounted, provide, reactive, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { createAtelierEngine } from '../three/atelier/atelierEngine.js'
+import { buildReadingStory } from '../three/atelier/storyScript.js'
+import { recommendSpread, spreadWhisper } from '../three/atelier/spreadRecommend.js'
+import { commitTarotReading, consultTarotOracle, offlineScreenplay, loadDailyOracle, loadTarotCatalog } from './useTarotData.js'
+import { attachReadingId, loadJournal, saveJournalEntry, clearJournal, removeJournalEntry, snapshotCards } from './useTarotJournal.js'
+import { shuffleDeck, rollReversed, positionLabel, VERDICT_META, TONE_META } from './useTarotDeck.js'
+
+export const destinations = [
+  ['ritual', '牌阵仪式', 'cards'], ['daily', '今日神谕', 'sun'], ['yesno', '是非一问', 'scale'],
+  ['codex', '星图典藏', 'archive'], ['journal', '占卜手记', 'book'],
+]
+const names = Object.fromEntries(destinations.map(([id, title]) => [id, title]))
+const numerals = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const whispers = {
+  question: '夜色沉下来了。今晚，你想看清什么？',
+  consecrate: '烛火静了。先停一停呼吸，让星盘记下今晚的心事。',
+  orbit: '星轨流转，把那一问安放在牌背里。',
+  pick: '别去算第几张。目光在哪张牌背上停住，就伸手请它出来。',
+  dealing: '星阵已合。停一停呼吸，我们一张一张揭开。',
+  reveal: '轻触牌面，让它自己开口。',
+  reading: '轻点桌上任意一张牌，我再为你细看它眼里的光。',
+}
+
+export function useTarotAtelier(props, root, canvas) {
+  const router = useRouter()
+  let engine, pendingReplay, shuffled, dailyRequest, session = 0, alive = true
+  let prefetch, pendingResult, omitNarrative = false
+  let manualSpread = false, inspectionTimer
+  const s = reactive({
+    station: props.initialStation, ready: false, stage: 'loading', fallback: false,
+    cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'question', allow: true,
+    indexOpen: false, positionHint: '', composing: false,
+    inVeil: computed(() => s.station === 'ritual' ? ['question', 'select'].includes(s.phase)
+      : s.station === 'yesno' && !s.drawn.length),
+    cards: [], spreads: [], spread: null, drawn: [], daily: null, selected: null,
+    journal: loadJournal(), result: null, expanded: false, busy: false, notice: '', exporting: false,
+    storyBeats: [], storyIndex: 0, fullScroll: false, revealCue: '',
+    revealed: computed(() => s.drawn.filter(item => item.revealed).length),
+    verdict: computed(() => VERDICT_META[s.result?.verdict]?.label || ''),
+    tone: computed(() => TONE_META[s.result?.tone]?.label || ''),
+    currentBeat: computed(() => s.storyBeats[s.storyIndex] || null),
+    activeTitle: computed(() => s.hover === 'master' ? '塔罗师 LZQ' : names[s.hover] || '林间观星阁'),
+    whisper: computed(() => {
+      if (s.notice) return s.notice
+      if (s.busy) return '烛火静了下来，牌面正在连成一句话……'
+      if (s.station === 'ritual') {
+        if (s.phase === 'select') return s.positionHint || spreadWhisper(s.spread)
+        if (s.phase === 'shuffle') return whispers[s.cue]
+        if (s.phase === 'reveal' && s.revealCue) return s.revealCue
+        return whispers[s.phase]
+      }
+      if (s.station === 'overview') return s.hover ? '走近看看' : '夜色正好，来桌边坐坐。'
+      return {
+        daily: '今天只有这一张脸。点开它，听晨昏之间的回声。',
+        yesno: '把心事收成一句是或否，天平会替你显出倾向。',
+        journal: '旧日留下的牌阵，随时可以在桌面上重演。',
+        codex: '拖动牌面旋转端详，看看光与影的两面。',
+      }[s.station]
+    }),
+    prompt: computed(() => {
+      const i = s.drawn.length
+      if (s.phase === 'shuffle') return s.cue === 'orbit' ? '星轨洗牌' : '启烛净场'
+      if (s.phase === 'pick') return '抽选第' + numerals[i] + '张 · ' + positionLabel(s.spread, i)
+      if (s.phase === 'reveal') return '翻开牌面 · ' + s.revealed + ' / ' + i
+      return s.spread?.name_cn
+    }),
+  })
+
+  function applyStoryBeat(index) {
+    if (!s.storyBeats.length) {
+      engine?.setStoryBeat(null)
+      return
+    }
+    const clamped = Math.max(0, Math.min(s.storyBeats.length - 1, index))
+    s.storyIndex = clamped
+    if (!s.expanded) return
+    if (s.station !== 'ritual') {
+      const spread = s.spreads.find(x => x.name === s.result.spreadName)
+      engine?.replayJournalReading(spread, s.result.cards)
+    }
+    engine?.setStoryBeat(s.storyBeats[clamped], omitNarrative)
+  }
+
+  function storyFor(result) {
+    return markRaw(buildReadingStory({ result, drawn: s.drawn, spread: s.spread, station: s.station }))
+  }
+
+  function startStory(prepared) {
+    s.storyBeats = prepared || storyFor(s.result)
+    s.fullScroll = false
+    if (!s.storyBeats.length) return
+    omitNarrative = !s.storyBeats.some(beat => beat.kind === 'narrative')
+    s.expanded = true
+    applyStoryBeat(0)
+  }
+
+  function stepStory(delta = 1) {
+    if (!s.storyBeats.length) return
+    const next = s.storyIndex + delta
+    if (next < 0) return
+    if (next >= s.storyBeats.length) return
+    applyStoryBeat(next)
+  }
+
+  function jumpStory(index) {
+    if (!s.storyBeats.length) return
+    s.expanded = true
+    applyStoryBeat(index)
+  }
+
+  function jumpStoryToCard(cardIndex) {
+    if (!s.storyBeats.length && s.result) startStory()
+    const idx = s.storyBeats.findIndex(b => b.cardIndex === cardIndex)
+    if (idx >= 0) {
+      s.expanded = true
+      applyStoryBeat(idx)
+    }
+  }
+
+  function closeStory() {
+    s.expanded = false
+    s.fullScroll = false
+    engine?.setStoryBeat(null)
+  }
+
+  function reopenStory() {
+    if (!s.result) return
+    if (!s.storyBeats.length) startStory()
+    else {
+      s.expanded = true
+      applyStoryBeat(s.storyIndex)
+    }
+  }
+
+  function setSpeaking(active) {
+    engine?.setSpeaking(active)
+  }
+
+  function go(id) {
+    s.menu = false
+    if (s.station === id) { engine?.focusStation(); return }
+    router.push({ name: id === 'overview' ? 'tarot' : 'tarot-' + id })
+  }
+
+  function cancelDraw() {
+    prefetch?.controller.abort()
+    prefetch = null
+  }
+
+  function reset() {
+    cancelDraw()
+    clearTimeout(inspectionTimer)
+    manualSpread = false
+    shuffled = null
+    session++
+    pendingResult = null
+    s.aligning = false
+    engine?.setStoryBeat(null)
+    Object.assign(s, {
+      menu: false, hover: '', phase: 'question', question: '', drawn: [], spread: null, allow: true,
+      indexOpen: false, positionHint: '', composing: false,
+      expanded: false, fullScroll: false, storyBeats: [], storyIndex: 0, revealCue: '',
+      busy: false, result: null, notice: '',
+    })
+  }
+
+  function phase(next) {
+    clearTimeout(inspectionTimer)
+    s.positionHint = ''
+    s.indexOpen = s.composing = false
+    s.phase = next
+    engine?.setRitualState(next, s.spread)
+  }
+
+  function restart() {
+    reset()
+    engine?.setTone('serene')
+    if (s.station === 'yesno') {
+      engine?.setStation('yesno')
+      engine?.setYesNoCard(null)
+    } else phase('question')
+  }
+
+  function choose(spread, manual = true) {
+    if (!spread || !s.inVeil || s.station !== 'ritual') return
+    manualSpread = manual
+    if (spread !== s.spread) s.allow = spread.allow_reversed !== false
+    s.spread = spread
+    phase('select')
+  }
+
+  function submitQuestion(browse = false) {
+    if (s.composing || s.phase !== 'question') return
+    if (manualSpread) choose(s.spread)
+    else choose(recommendSpread(browse ? '' : s.question, s.spreads), false)
+  }
+
+  function cycleSpread(delta) {
+    if (s.phase !== 'select' || s.menu || s.indexOpen || s.composing) return
+    const n = s.spreads.length
+    choose(s.spreads[(s.spreads.indexOf(s.spread) + delta + n) % n])
+  }
+
+  function shuffle() {
+    if (!s.spread || s.phase !== 'select' || !s.cards.length) return
+    if (!s.question.trim()) return phase('question')
+    shuffled = shuffleDeck(s.cards)
+    s.cue = 'consecrate'
+    phase('shuffle')
+    if (s.fallback) ceremonyDone('shuffle')
+  }
+
+  function ceremonyDone(kind) {
+    if (kind === 'shuffle' && s.phase === kind) phase('pick')
+    if (kind === 'dealing' && s.phase === kind) phase('reveal')
+    if (kind === 'reveal' && s.phase === kind && s.revealed === s.drawn.length) {
+      phase('reading')
+      finishDraw()
+    }
+    if (kind === 'daily' && s.aligning) {
+      s.aligning = false
+      const { card, reversed } = s.daily
+      s.drawn = [{ card, reversed, revealed: true }]
+    }
+    if (kind === 'yesno' && pendingResult) {
+      s.drawn[0].revealed = true
+      finishReading()
+    }
+  }
+
+  function pickNext() {
+    const index = engine?.availableIndex() ?? shuffled.findIndex((_, i) => !s.drawn.some(d => d.source === i))
+    if (index >= 0) pick(index)
+  }
+
+  function pick(index) {
+    if (!shuffled || s.phase !== 'pick' || s.drawn.length >= s.spread.card_count) return
+    const used = item => s.drawn.some(d => d.card.name === item.name)
+    const card = used(shuffled[index]) ? shuffled.find(c => !used(c)) : shuffled[index]
+    if (engine && !engine.placeCard(index, card)) return
+    s.drawn.push({ card, reversed: rollReversed(s.allow), revealed: false, source: index })
+    if (s.drawn.length === s.spread.card_count) {
+      prepareDraw()
+      phase('dealing')
+      if (s.fallback) ceremonyDone('dealing')
+    }
+  }
+
+  function undo(index = s.drawn.length - 1) {
+    if (!s.drawn[index] || s.drawn.some(item => item.queued || item.revealed) || s.busy) return
+    cancelDraw()
+    s.drawn.splice(index, 1)
+    phase('pick')
+    engine?.undoCard(index)
+  }
+
+  function reveal(index, delay = 0) {
+    const item = s.drawn[index]
+    if (!item || item.queued || item.revealed || s.phase !== 'reveal') return
+    item.queued = true
+    if (s.fallback) {
+      revealed(index)
+      ceremonyDone('reveal')
+    } else engine.revealCard(index, item.card, item.reversed, delay)
+  }
+
+  function revealed(index) {
+    const item = s.drawn[index]
+    if (!item || s.phase !== 'reveal') return
+    item.revealed = true
+    const pos = positionLabel(s.spread, index)
+    const name = item.card.name_cn || item.card.name
+    const hint = (item.reversed ? item.card.meanings_shadow : item.card.meanings_light)?.[0] || ''
+    s.revealCue = `${pos}翻出了「${name}」${item.reversed ? '（逆位）' : ''}——${hint}`
+  }
+
+  function revealAll() {
+    let delay = 0
+    s.drawn.forEach((item, i) => {
+      if (item.queued || item.revealed) return
+      reveal(i, delay)
+      delay += 0.26
+    })
+  }
+
+  function turnDaily() {
+    if (!s.daily || s.aligning || s.drawn.length) return
+    s.aligning = true
+    if (s.fallback) ceremonyDone('daily')
+    else engine.alignArmillary(s.daily)
+  }
+
+  function askYesNo() {
+    if (!s.question.trim() || s.busy || s.drawn.length || !s.cards.length) return
+    const card = shuffleDeck(s.cards)[0]
+    const reversed = rollReversed()
+    s.drawn = [{ card, reversed, revealed: false }]
+    engine?.startWeighing(s.drawn[0])
+    consult()
+  }
+
+  function snapshotDraw() {
+    // Ritual prefetch and /commit/ share this snapshot. Keep the seated
+    // ceremony while asking the oracle for a real verdict, including offline.
+    const mode = s.station === 'ritual' && s.spread?.name === 'yes_no' ? 'yesno' : s.station
+    const spread = s.spread || s.spreads.find(x => x.name === (mode === 'yesno' ? 'yes_no' : 'single_card'))
+    const question = mode === 'daily' ? '今日指引 · ' + s.daily.date : s.question.trim()
+    const cards = snapshotCards(s.drawn, spread)
+    const payload = cards.map((item, i) => {
+      const card = s.drawn[i].card
+      return {
+        ...item, keywords: [...(card.keywords || [])], yes_no: card.yes_no, element: card.element,
+        meaning: (item.reversed ? card.meanings_shadow : card.meanings_light)?.[0],
+      }
+    })
+    return {
+      request: { question, cards: payload, spreadType: spread.name, mode },
+      journal: { question, cards, mode, spreadName: spread.name, spreadNameCn: s.spread?.name_cn || names[mode] },
+    }
+  }
+
+  // The ticket itself is the draw token. Cancellation must also reject late transports
+  // that ignore AbortSignal, including an already resolved promise awaiting reveal.
+  function prepareDraw() {
+    cancelDraw()
+    const ticket = { ...snapshotDraw(), controller: new AbortController(), result: null }
+    prefetch = ticket
+    const signal = ticket.controller.signal
+    ticket.ready = consultTarotOracle(ticket.request, { persist: false, signal })
+      .catch(() => signal.aborted ? null : offlineScreenplay(ticket.request))
+      .then(result => {
+        if (prefetch !== ticket) return
+        ticket.result = result
+        ticket.story = storyFor({ ...result, ...ticket.journal })
+      })
+  }
+
+  async function finishDraw() {
+    const ticket = prefetch
+    if (!ticket || s.result || s.busy) return
+    if (!ticket.result) {
+      s.busy = true
+      engine?.setDrama('divine')
+      await ticket.ready
+    }
+    if (prefetch !== ticket) return
+    prefetch = null
+    const { request, result, journal } = ticket
+    pendingResult = { ...result, ...journal }
+    const record = finishReading(ticket.story)
+    if (result.reading_id == null && result.schema === 2) {
+      commitTarotReading(request, result, record?.id).then(id => {
+        if (!record || !id) return
+        attachReadingId(record.id, id)
+        if (alive) {
+          if (s.result?.id === record.id) s.result.reading_id = id
+          s.journal = loadJournal()
+        }
+      }).catch(() => { /* Local replay remains available without the server. */ })
+    }
+  }
+
+  async function consult() {
+    if (s.station === 'ritual' || s.busy || s.result || !s.drawn.length) return
+    s.busy = true
+    engine?.setDrama('divine')
+    const token = session
+    const { request, journal } = snapshotDraw()
+    const result = await consultTarotOracle(request)
+    if (token !== session) return
+    pendingResult = { ...result, ...journal }
+    if (request.mode === 'yesno') {
+      if (s.fallback) ceremonyDone('yesno')
+      else engine.setYesNoVerdict(result.verdict)
+    } else finishReading()
+  }
+
+  function finishReading(prepared) {
+    const result = pendingResult
+    pendingResult = null
+    s.busy = false
+    engine?.setTone(result.tone)
+    let record
+    try {
+      record = saveJournalEntry(result)
+      s.journal = loadJournal()
+    } catch { s.notice = '浏览器未能保存手记，请先导出本次解读。' }
+    s.result = record || result
+    startStory(prepared)
+    return record
+  }
+
+  function inspect(card) {
+    s.selected = card
+    engine?.setCodexCard(card)
+  }
+
+  function replay(entry) {
+    pendingReplay = entry
+    go('ritual')
+  }
+
+  function enter() {
+    if (!s.ready) return
+    engine?.setStation(s.station)
+    if (s.station === 'daily') {
+      engine?.setDailyCard(null)
+      dailyRequest ??= loadDailyOracle()
+      dailyRequest.then(data => { if (alive) s.daily = data })
+    }
+    if (s.station === 'yesno') engine?.setYesNoCard(null)
+    if (s.station === 'ritual' && !pendingReplay) phase('question')
+    if (!s.cards.length) return
+    if (s.station === 'codex') inspect(s.selected || s.cards[0])
+    if (s.station === 'ritual' && pendingReplay) {
+      const entry = pendingReplay
+      pendingReplay = null
+      const spread = s.spreads.find(x => x.name === entry.spreadName) || s.spreads.find(x => x.card_count === entry.cards.length)
+      s.spread = spread
+      s.question = entry.question
+      s.result = entry
+      s.drawn = entry.cards.map(c => ({ card: s.cards.find(x => x.name === c.name) || c, reversed: c.reversed, revealed: true }))
+      s.phase = 'reading'
+      engine?.replayJournalReading(spread, entry.cards)
+      engine?.setTone(entry.tone)
+      startStory()
+    }
+  }
+
+  function select(kind, index) {
+    if (s.menu) { s.menu = false; return }
+    if (s.station === 'overview') go(kind === 'master' ? 'ritual' : kind)
+    else if (kind === 'preview' && s.phase === 'select' && index >= 0 && index < s.spread.card_count) {
+      clearTimeout(inspectionTimer)
+      s.positionHint = '第 ' + (index + 1) + ' 位 · ' + positionLabel(s.spread, index)
+      inspectionTimer = setTimeout(() => { s.positionHint = '' }, 2200)
+    } else if (kind === 'fan') pick(index)
+    else if (kind === 'slot') {
+      if (s.phase === 'pick') undo(index)
+      else if (s.phase === 'reveal') reveal(index)
+      else if (s.phase === 'reading') jumpStoryToCard(index)
+    } else if (kind === 'daily') turnDaily()
+  }
+
+  function onKey(e) {
+    if (e.defaultPrevented || e.isComposing || s.composing || e.keyCode === 229) return
+    if (s.phase === 'select' && !s.menu && !s.indexOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const editable = 'input, textarea, [contenteditable]'
+      if (e.target?.matches?.(editable) || globalThis.document?.activeElement?.matches(editable)) return
+      if (e.altKey || e.ctrlKey || e.metaKey) return
+      e.preventDefault()
+      cycleSpread(e.key === 'ArrowLeft' ? -1 : 1)
+    }
+    if (e.key !== 'Escape') return
+    if (s.indexOpen) s.indexOpen = false
+    else if (s.fullScroll) s.fullScroll = false
+    else if (s.menu) s.menu = false
+    else if (s.expanded) closeStory()
+    else go('overview')
+  }
+
+  function changeJournal(id) {
+    if (!window.confirm(id ? '删除这条手记？' : '清空全部手记？此操作无法撤销。')) return
+    try {
+      if (id) removeJournalEntry(id)
+      else clearJournal()
+      s.journal = loadJournal()
+    } catch { s.notice = '无法更新手记，请检查浏览器存储权限。' }
+  }
+
+  async function download(type) {
+    if (s.exporting || !s.result) return
+    s.exporting = true
+    try {
+      const { exportReading } = await import('./tarotExport.js')
+      const result = s.result
+      const interpretation = result.schema === 2
+        ? [...result.beats.map(b => b.text), result.synthesis].filter(Boolean).join('\n\n')
+        : result.interpretation
+      await exportReading({ ...result, interpretation }, s.drawn, type)
+    } catch { s.notice = '导出失败，请重试。' }
+    finally { s.exporting = false }
+  }
+
+  Object.assign(s, {
+    go, choose, shuffle, pick, pickNext, undo, reveal, revealAll, restart, turnDaily, askYesNo, consult,
+    submitQuestion, cycleSpread, editQuestion: () => phase('question'),
+    inspect, replay, changeJournal, download, stepStory, jumpStory, jumpStoryToCard,
+    replayStory: () => startStory(), closeStory, reopenStory, setSpeaking,
+    triggerSpeakPulse(last) { engine?.triggerSpeakPulse(last) },
+    setDialogueBounds(rect) {
+      if (!engine || !canvas.value) return
+      const bounds = canvas.value.getBoundingClientRect()
+      const topBar = root.value.querySelector('.at-top')?.getBoundingClientRect()
+      engine.setDialogueBounds(rect && {
+        top: rect.top - bounds.top, height: rect.height,
+        safe: Math.max(bounds.width < 500 ? 66 : 80, (topBar?.bottom || 0) - bounds.top + 6),
+      })
+    },
+    rotate() { engine?.rotateCard(Math.PI / 0.014, 0) },
+    audio() { s.muted = !s.muted; engine?.setMuted(s.muted) },
+  })
+  provide('atelier', s)
+
+  watch(() => props.initialStation, id => {
+    reset()
+    s.station = id
+    enter()
+  })
+
+  onMounted(() => {
+    window.addEventListener('keydown', onKey)
+    loadTarotCatalog().then(({ cards, spreads }) => {
+      if (!alive) return
+      // Catalog entries are immutable. Keep the large nested card payloads
+      // out of Vue's dependency tracking during shuffle and journal snapshots.
+      s.cards = cards.map(markRaw)
+      s.spreads = spreads.map(markRaw)
+      engine?.setSpreads(s.spreads)
+      if (s.ready && (s.station === 'codex' || pendingReplay)) enter()
+    })
+    function fallback(error) {
+      console.warn('ARCANA WebGL', error)
+      engine = null
+      s.fallback = s.ready = true
+      s.stage = 'fallback'
+      enter()
+    }
+    try {
+      engine = createAtelierEngine(root.value, canvas.value, {
+        ready(muted) { s.ready = true; s.muted = muted; s.stage = '0'; enter() },
+        streamed(ok) { s.stage = ok ? '1' : 'partial' },
+        ceremonyDone, revealed, cycleSpread,
+        ceremonyCue: kind => { s.cue = kind },
+        pause: value => { s.paused = value },
+        select, hover: id => { s.hover = id }, error: fallback,
+      }, s.station)
+    } catch (error) { fallback(error) }
+  })
+
+  onBeforeUnmount(() => {
+    alive = false
+    reset()
+    window.removeEventListener('keydown', onKey)
+    engine?.dispose()
+  })
+  return s
+}

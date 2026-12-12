@@ -53,7 +53,7 @@ MyWeb/
 | 厨房 | `/kitchen/` | 菜谱浏览/点餐/厨师后台 |
 | 博客 | `/blog/` | 技术博客（独立暗色主题） |
 | 出题 | `/questiongen` | AI 出题系统 |
-| 塔罗 | `/tarot/` | 塔罗占卜 |
+| 塔罗 | `/tarot/` | ARCANA · 林间观星阁 3D 空间塔罗游戏（单持久化 Three.js/WebGL 场景，整合 `/tarot`、`/ritual`、`/daily`、`/yesno`、`/codex`、`/journal`） |
 
 厨师后台路由需 `meta: { requiresAuth: true, authType: 'chef' }`。
 

@@ -1,0 +1,173 @@
+import { Vector3, Euler, Quaternion, MathUtils } from 'three'
+import { constrainFrame, createEnvelope, solveStoryFrame, storyEye, storyRailX, storyShot } from './storyFraming.js'
+import { motionDelta, moveInAtelier, dampAlpha } from './navigation.js'
+
+// Eye, look target, vertical field of view.
+const shots = {
+  overview: [[0, 2.12, 2.78, 0, 1.09, -0.48, 52], [0, 2.08, 1.87, 0, 1.05, -0.34, 71]],
+  ritual: [[0, 2.12, 1.56, 0, 1.04, -0.14, 53], [0, 1.88, 0.74, 0, 0.94, -0.18, 90]],
+  daily: [[-1.48, 1.72, -0.02, -1.93, 1.44, -1.46, 38], [-1.53, 1.73, -0.16, -1.91, 1.34, -1.38, 51]],
+  yesno: [[1.43, 1.68, -0.18, 1.87, 1.34, -1.80, 36], [1.58, 1.67, -0.05, 1.99, 1.15, -1.78, 56]],
+  codex: [[0, 1.63, -0.58, 0.1, 1.56, -2.1, 42], [0, 1.7, -0.62, 0, 1.54, -2, 62]],
+  journal: [[0.98, 1.92, 0.59, 2.18, 0.94, 0.47, 41], [0.93, 2, 0.58, 2.18, 0.72, 0.25, 64]],
+}
+
+export function createAtelierCamera(camera, pointer) {
+  const goal = new Vector3(), delta = new Vector3(), angles = new Euler(0, 0, 0, 'YXZ')
+  const orientation = new Quaternion(), keys = new Set()
+  const start = new Vector3(), fromRotation = new Quaternion()
+  const live = createEnvelope(), solution = {}, limited = {}
+  let station = 'overview', yaw = 0, pitch = 0, fov = 52
+  let initialized = false, dense = false, mobile = false, intro = false
+  let preview = false, deck = null, width = 0, height = 0, dialogue = 0, safe = 0
+  let elapsed = 0, initialFov = 0, initialOffset = 0, offset = 0
+
+  let shotTime = 0, shotIndex = -1, finale = false
+  let fromX = 0, fromPush = 0, x = 0, push = 0
+
+  function setStoryBeat(beat) {
+    shotTime = 0
+    fromX = x
+    fromPush = push
+    shotIndex = beat?.kind === 'card' ? Math.max(0, beat.cardIndex) : -1
+    finale = beat?.kind === 'advice'
+  }
+
+  function frameStory(cards, w, h, direct = false, selecting = false) {
+    if (!deck || preview !== selecting || width !== w || height !== h) {
+      start.copy(camera.position)
+      fromRotation.copy(camera.quaternion)
+      initialFov = camera.fov
+      initialOffset = offset
+      elapsed = direct ? 0.78 : 0
+    }
+    preview = selecting
+    deck = cards
+    width = w
+    height = h
+    if (preview) x = push = 0
+    solveStoryFrame(preview ? deck.previewBounds() : deck.storyBounds(w), w, h, dialogue, safe, solution)
+    keys.clear()
+  }
+
+  function setDialogueBounds(bounds) {
+    dialogue = bounds?.height > 0 ? bounds.top : 0
+    safe = bounds?.safe || 0
+    if (deck) frameStory(deck, width, height, false, preview)
+  }
+
+  function storyTick(dt, reduced) {
+    elapsed = reduced ? 0.78 : Math.min(0.78, elapsed + dt)
+    const a = MathUtils.smootherstep(elapsed, 0, 0.78)
+    if (!preview) {
+      shotTime = reduced ? 2 : Math.min(2, shotTime + dt)
+      const rail = storyRailX(deck.storyX(shotIndex), width)
+      x = MathUtils.lerp(fromX, rail, MathUtils.smootherstep(shotTime, 0, finale ? 0.52 : 0.76))
+      // The return takes 520ms. Wait for the felt before moving closer.
+      push = finale ? MathUtils.lerp(fromPush, 1, MathUtils.smootherstep(shotTime, 0.56, 1.72))
+        : fromPush * (1 - MathUtils.smootherstep(shotTime, 0, 0.46))
+    }
+    storyShot(storyEye[Number(width < 500)], x, push, goal, orientation)
+    camera.position.lerpVectors(start, goal, a)
+    camera.quaternion.slerpQuaternions(fromRotation, orientation, a)
+    const k = reduced ? 1 : dampAlpha(10, dt)
+    let nextFov = a < 1 ? MathUtils.lerp(initialFov, solution.fov, a) : MathUtils.lerp(camera.fov, solution.fov, k)
+    let nextOffset = a < 1 ? MathUtils.lerp(initialOffset, solution.offset, a) : MathUtils.lerp(offset, solution.offset, k)
+    // Clamp the interpolated lens to the actual animated corners before rendering.
+    live.begin(camera.position, camera.quaternion)
+    if (preview) deck.includePreviewBounds(live)
+    else deck.includeCards(live)
+    constrainFrame(live.result, width, height, dialogue, safe, nextFov, nextOffset, limited)
+    nextFov = limited.fov
+    nextOffset = limited.offset
+    if (!camera.view?.enabled || camera.view.width !== width || camera.view.height !== height ||
+        Math.abs(camera.fov - nextFov) > 0.00001 || Math.abs(offset - nextOffset) > 0.00001) {
+      camera.fov = nextFov
+      offset = nextOffset
+      camera.setViewOffset(width, height, 0, offset, width, height)
+    }
+  }
+
+  function establish() {
+    intro = true
+    if (mobile) goal.set(-0.46, 1.65, 1.48)
+    else goal.set(-0.20, 1.95, 1.58)
+    pitch = mobile ? -0.49 : -0.48
+    yaw = mobile ? 0.45 : 0.06
+    fov = mobile ? 62 : 54
+  }
+
+  function focus(next, isMobile, wideSpread = dense) {
+    intro = false
+    deck = null
+    x = push = 0
+    setStoryBeat(null)
+    if (!preview || next !== 'ritual') {
+      offset = 0
+      if (camera.view?.enabled) camera.clearViewOffset()
+    }
+    preview = false
+    dense = wideSpread
+    mobile = isMobile
+    station = next
+    const p = next === 'ritual' && !isMobile && !dense
+      ? [0, 1.84, 1.28, 0, 1.07, -0.22, 55]
+      : shots[next][isMobile ? 1 : 0]
+    goal.fromArray(p)
+    yaw = Math.atan2(p[0] - p[3], p[2] - p[5])
+    pitch = Math.atan2(p[4] - p[1], Math.hypot(p[0] - p[3], p[2] - p[5]))
+    fov = p[6]
+    if (!isMobile && next === 'overview') fov = Math.min(82, Math.max(46, 2 * Math.atan(0.90 / camera.aspect) * 180 / Math.PI))
+    if (!isMobile && next === 'ritual') fov = Math.max(p[6], 66 / camera.aspect)
+    if (isMobile && camera.aspect < 0.44) fov += Math.min(14, (0.44 - camera.aspect) * 110)
+    if (!isMobile && next === 'codex') fov = Math.max(42, 49 / camera.aspect)
+
+    keys.clear()
+
+    if (!initialized) {
+      initialized = true
+      // Cinematic opening entrance dolly: start slightly further back and glide gently in
+      camera.position.set(goal.x, goal.y + 0.12, goal.z + 0.46)
+      camera.quaternion.setFromEuler(angles.set(pitch + 0.04, yaw, 0))
+      camera.fov = fov + 4
+      camera.updateProjectionMatrix()
+    }
+  }
+
+  function tick(dt, reduced) {
+    if (deck) return storyTick(dt, reduced)
+    if (station === 'overview' && keys.size) {
+      const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
+      const z = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
+      motionDelta(x, z, yaw, dt * 1.6, delta)
+      moveInAtelier(goal, delta.x, delta.z, goal)
+    }
+    const strength = reduced || intro || station === 'codex' ? 0 : 0.014
+    angles.set(pitch + pointer.y * strength, yaw - pointer.x * strength, 0)
+    const speed = intro ? 8 : station === 'ritual' ? 6 : 4.4
+    const a = reduced ? 1 : dampAlpha(speed, dt)
+    camera.position.lerp(goal, a)
+    camera.quaternion.slerp(orientation.setFromEuler(angles), a)
+    // Carry the shifted optical centre through the cut to consecration.
+    if (camera.view?.enabled) {
+      offset *= 1 - a
+      if (Math.abs(offset) < 0.05) {
+        offset = 0
+        camera.clearViewOffset()
+      } else camera.setViewOffset(camera.view.width, camera.view.height, 0, offset, camera.view.width, camera.view.height)
+    }
+    if (Math.abs(camera.fov - fov) > 0.001) {
+      camera.fov += (fov - camera.fov) * a
+      camera.updateProjectionMatrix()
+    }
+  }
+
+  return {
+    tick, focus, establish, frameStory, setStoryBeat, setDialogueBounds, keys,
+    framePreview(cards, w, h) { frameStory(cards, w, h, false, true) },
+    drag(x, y) {
+      yaw += x * 0.004
+      pitch = Math.max(-1.32, Math.min(1.12, pitch + y * 0.004))
+    },
+  }
+}

@@ -1,0 +1,629 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import tableUrl from '../../assets/tarot-atelier/divination-table.glb?url'
+import cardUrl from '../../assets/tarot-atelier/tarot-card.glb?url'
+import masterUrl from '../../assets/tarot-atelier/tarot-master.glb?url'
+import roomUrl from '../../assets/tarot-atelier/atelier-room.glb?url'
+import armillaryUrl from '../../assets/tarot-atelier/station-armillary.glb?url'
+import cabinetUrl from '../../assets/tarot-atelier/station-cabinet.glb?url'
+import scaleUrl from '../../assets/tarot-atelier/station-scale.glb?url'
+import lecternUrl from '../../assets/tarot-atelier/station-lectern.glb?url'
+import { createAtelierAudio } from './audio.js'
+import { createTarotMaster } from './tarotMaster3D.js'
+import { createStations } from './stations3D.js'
+import { createCardDeck } from './cardDeck3D.js'
+import { createAtelierCamera } from './atelierCamera.js'
+import { createCeremony, ORBIT_START, orbitPhase } from './ceremony.js'
+import { QualityGovernor } from './qualityGovernor.js'
+
+const backgrounds = [
+  [roomUrl, 0, 0, 0, 0], [armillaryUrl, -2.05, 0.98, -1.85, 0],
+  [cabinetUrl, 0, 0, -3.15, 0], [scaleUrl, 2.05, 0.98, -1.95, 0],
+  [lecternUrl, 2.18, 0, 0.25, -1.36],
+]
+const targets = [
+  ['ritual', 0, 0.77, 0, 1.95, 0.14, 1.81], ['daily', -2.05, 1.5, -1.85, 0.9, 1.1, 0.68],
+  ['codex', 0, 1.72, -3.15, 2.23, 1.94, 0.55], ['yesno', 2.05, 1.4, -1.95, 0.84, 0.98, 0.5],
+  ['journal', 2.18, 0.85, 0.25, 0.7, 0.86, 1.09], ['master', 0, 1.25, -1.46, 0.76, 0.98, 0.61],
+]
+
+// Static tabletop only. Leave the censer, flame anchors and all animated
+// hierarchies in place; the wider story lens can see all three candles at once.
+function batchTable(table) {
+  table.updateMatrixWorld(true)
+  const groups = new Map()
+  table.traverse(mesh => {
+    if (!mesh.isMesh || mesh.material.transparent) return
+    if (!groups.has(mesh.material)) groups.set(mesh.material, [])
+    groups.get(mesh.material).push(mesh)
+  })
+  for (const [material, meshes] of groups) {
+    if (meshes.length < 2) continue
+    const parts = meshes.map(mesh => mesh.geometry.clone().applyMatrix4(mesh.matrixWorld))
+    const geometry = mergeGeometries(parts)
+    if (!geometry) continue
+    const batch = new T.Mesh(geometry, material)
+    batch.castShadow = meshes[0].castShadow
+    batch.receiveShadow = meshes[0].receiveShadow
+    table.add(batch)
+    for (const mesh of meshes) mesh.removeFromParent()
+  }
+}
+
+function release(roots, extra = []) {
+  const resources = new Set(extra)
+  for (const root of roots) root.traverse(obj => {
+    if (obj.isInstancedMesh) resources.add(obj)
+    if (obj.geometry) resources.add(obj.geometry)
+    if (!obj.material) return
+    for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+      if (resources.has(mat)) continue
+      resources.add(mat)
+      for (const value of Object.values(mat)) {
+        if (value?.isTexture && !value.isRenderTargetTexture) resources.add(value)
+      }
+    }
+  })
+  for (const resource of resources) {
+    resource.dispose()
+    if (resource.isTexture) resource.image?.close?.()
+  }
+}
+
+export function createAtelierEngine(root, canvas, events, initialStation) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.outputColorSpace = T.SRGBColorSpace
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 0.96
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  const scene = new T.Scene()
+  scene.background = new T.Color(0x0c1210)
+  const camera = new T.PerspectiveCamera(50, 1, 0.035, 19)
+  const pointer = new T.Vector2(), ray = new T.Raycaster(), hits = []
+  const rail = createAtelierCamera(camera, pointer)
+  const audio = createAtelierAudio()
+  const stations = createStations(scene, refreshShadows)
+  const governor = new QualityGovernor()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const loader = new GLTFLoader()
+  const listeners = new AbortController()
+  const loaded = new Set()
+  const boxes = targets.map(([id, x, y, z, w, h, d]) => {
+    const box = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial())
+    box.name = id
+    box.position.set(x, y, z)
+    box.visible = false
+    box.updateMatrixWorld()
+    return box
+  })
+  let environment, master, deck, station = initialStation, mobile = false, disposed = false
+  let width = 0, height = 0, raf = 0, previous = 0, lost = false, greeting = 0
+  let glance = 0, nodDelay = 0, reading = false, beatKind = '', daily = null, answer = null
+  const ceremony = createCeremony({
+    ceremonyDone(kind) {
+      if (kind === 'daily' && daily) {
+        deck.setDailyCard(daily.card, daily.reversed)
+        audio.playZenithChime()
+      } else if (kind === 'yesno') audio.playVerdictBell()
+      events.ceremonyDone(kind)
+    },
+    ceremonyCue(kind) {
+      events.ceremonyCue(kind)
+      if (kind !== 'orbit') return
+      rail.focus('ritual', mobile)
+      master.setPose('conduct')
+      if (!reduced.matches) {
+        audio.playShuffleResonance()
+        audio.playShuffleBurst()
+      }
+    },
+  })
+  let linkedCard = -1, spreads = [], hoverStation = '', lastBrass = -Infinity
+  let scroll = 0, lastWheel = -Infinity, wheeled = false
+  const listening = () => station === 'ritual' && (ceremony.phase === 'question' || ceremony.phase === 'select')
+  const velvet = new T.Vector3(0, 0.82, 0)
+  let pressed = false, moved = false, startX, startY, lastX, lastY, spinning = false
+  const stats = root.dataset
+  // Cards use their own instanced contact shadows. Only static casters dirty the moon map.
+  function refreshShadows() { renderer.shadowMap.needsUpdate = true }
+
+  function quality() {
+    const level = governor.level
+    const cap = level === 'high' ? (mobile ? 1.25 : 1.5) : level === 'medium' ? 1 : 0.85
+    renderer.setDrawingBufferSize(width, height, Math.min(devicePixelRatio, cap))
+    stations.quality(mobile, level)
+    stats.quality = level
+  }
+  function resize() {
+    if (!root.clientWidth || !root.clientHeight) return
+    width = root.clientWidth
+    height = root.clientHeight
+    camera.aspect = width / height
+    mobile = width < 768 || camera.aspect < 0.85
+    camera.updateProjectionMatrix()
+    quality()
+    deck?.layout(mobile, width < 500)
+    if (listening()) rail.framePreview(deck, width, height)
+    else if (reading) rail.frameStory(deck, width, height)
+    else if (ceremony.phase === 'shuffle' && ceremony.time < ORBIT_START && !reduced.matches) {
+      rail.focus(station, mobile)
+      rail.establish()
+    } else rail.focus(station, mobile)
+  }
+  function cardCue(kind, index, reversed) {
+    if (kind === 'land') nodDelay = 0.09
+    if (kind === 'anticipate') {
+      greeting = 0
+      master.setPose('witness')
+    }
+    if (kind === 'glint') master.triggerGlassesGlint()
+    if (kind === 'readable') events.revealed(index)
+    if (kind === 'settle') {
+      master.setPose(reversed ? 'think' : 'guide')
+      master.triggerNod()
+    }
+  }
+
+  function tick(now) {
+    const elapsed = previous ? now - previous : 16.67
+    previous = now
+    const dt = Math.min(0.08, elapsed / 1000)
+    const still = reduced.matches
+    if (governor.sample(elapsed)) quality()
+    const before = ceremony.time
+    ceremony.tick(dt, still)
+    if (ceremony.phase === 'shuffle') {
+      if (ceremony.time >= 0.32) deck.storyBounds(width, true)
+      if (before < 0.16 && ceremony.time >= 0.16 && !still) {
+        master.setPose('meditate')
+        audio.playConsecrationBowl()
+      }
+      master.setOrbit(orbitPhase(ceremony.time - ORBIT_START, mobile))
+    }
+    if (greeting > 0) {
+      greeting -= dt
+      if (greeting <= 0) master.setPose(station === 'overview' ? 'rest' : 'guide')
+    }
+    if (nodDelay > 0 && (nodDelay -= dt) <= 0) master.triggerNod()
+    deck.tick(dt, still)
+    rail.tick(dt, still)
+    glance = Math.max(0, glance - dt)
+    const live = deck.live
+    if (reading) master.directGaze(dt, live.mesh?.position, deck.positionAt(linkedCard), camera.position, still)
+    else if (listening()) {
+      const lookingDown = ceremony.phase === 'select' && nodDelay <= 0 && ceremony.time < 1.48
+      master.setLookTarget(lookingDown ? velvet : camera.position)
+    }
+    else if (hoverStation === 'master') master.setLookTarget(camera.position)
+    else if (ceremony.phase === 'reveal' || glance > 0) master.setLookTarget(live.mesh?.position)
+    else if (ceremony.phase !== 'shuffle') master.setLookTarget(live.hover)
+    const directed = reading || still || ceremony.phase === 'shuffle'
+    master.tick(dt, directed ? 0 : pointer.x, directed ? 0 : pointer.y, still)
+    stations.tick(dt, still, governor.level === 'low', ceremony.fx, live)
+    if (ceremony.phase === 'yesno' && answer && (stations.settling || stations.settled) && !answer.shown) {
+      answer.shown = true
+      deck.setYesNoCard(answer.card, answer.reversed, !still)
+    }
+    ceremony.finishFrame(deck, stations, still)
+    renderer.render(scene, camera)
+    raf = requestAnimationFrame(tick)
+  }
+  function visibility() {
+    cancelAnimationFrame(raf)
+    rail.keys.clear()
+    previous = 0
+    audio.setPaused(lost || document.hidden)
+    events.pause(lost || document.hidden)
+    if (!disposed && !lost && !document.hidden && deck) raf = requestAnimationFrame(tick)
+  }
+
+  function brassTick() {
+    const now = performance.now()
+    if (now - lastBrass < 140) return
+    lastBrass = now
+    audio.playBrassTick()
+  }
+
+  function focusStation(next = station) {
+    if (listening()) rail.framePreview(deck, width, height)
+    else if (!reading && ceremony.phase !== 'shuffle') rail.focus(next, mobile)
+  }
+  function resetCeremony() {
+    reading = false
+    beatKind = ''
+    daily = answer = null
+    glance = nodDelay = 0
+    audio.stop()
+    ceremony.start('')
+    stations.reset()
+    master?.setSpeaking(false)
+    master?.setLookTarget(null)
+    rail.setDialogueBounds(null)
+  }
+  function setStation(next) {
+    resetCeremony()
+    station = next
+    hoverStation = ''
+    stats.station = next
+    pointer.set(0, 0)
+    rail.focus(station, mobile, false)
+    deck?.setStation(next, mobile, width < 500)
+    master?.stepAside(next === 'codex')
+    greeting = next === 'overview' ? 1.9 : 0
+    master?.setPose(greeting ? 'greet' : 'guide')
+    stations.setDrawer(next === 'codex')
+    stations.setTone('serene')
+    stations.setDrama(next === 'overview' ? 'normal' : 'ritual')
+    events.hover('')
+  }
+
+  // Raycasts run only for fresh pointer input. No imported scenery is a target.
+  function hit(event) {
+    if (!deck || !width) return
+    const bounds = canvas.getBoundingClientRect()
+    pointer.set((event.clientX - bounds.left) / width * 2 - 1, 1 - (event.clientY - bounds.top) / height * 2)
+    ray.setFromCamera(pointer, camera)
+    hits.length = 0
+    ray.intersectObjects(station === 'overview' ? boxes : deck.pickables, false, hits)
+    if (!hits.length) {
+      if (event.pointerType === 'touch' && ceremony.phase === 'select') {
+        return deck.nearbyPreview(pointer, camera, width, height)
+      }
+      return
+    }
+    return station === 'overview' ? { kind: hits[0].object.name } : deck.hit(hits[0])
+  }
+  function hover(id) {
+    if (id === hoverStation) return
+    if (station === 'overview') {
+      if (id === 'master' || hoverStation === 'master') {
+        greeting = 0
+        master?.setPose(id === 'master' ? 'welcome' : 'rest')
+      }
+      stations.hoverRitual(id === 'ritual')
+    }
+    hoverStation = id
+    events.hover(id)
+  }
+  function clearHover() {
+    deck?.hover(-1)
+    hover('')
+    canvas.style.cursor = station === 'overview' ? 'grab' : 'default'
+  }
+  function down(e) {
+    if (!e.isPrimary || e.button !== 0) return
+    pressed = true
+    moved = false
+    startX = lastX = e.clientX
+    startY = lastY = e.clientY
+    spinning = station === 'codex' && hit(e)?.kind === 'codex'
+    canvas.setPointerCapture(e.pointerId)
+  }
+  function move(e) {
+    if (!deck || !e.isPrimary) return
+    if (pressed) {
+      moved ||= Math.hypot(e.clientX - startX, e.clientY - startY) > 5
+      if (moved) {
+        if (spinning) deck.rotate(e.clientX - lastX, e.clientY - lastY)
+        if (station === 'overview') rail.drag(e.clientX - lastX, e.clientY - lastY)
+        lastX = e.clientX
+        lastY = e.clientY
+        clearHover()
+      }
+      return
+    }
+    const item = hit(e)
+    deck.hover(item?.kind === 'fan' ? item.index : -1)
+    hover(station === 'overview' ? item?.kind || '' : '')
+    canvas.style.cursor = item ? (item.kind === 'codex' ? 'grab' : 'pointer') : station === 'overview' ? 'grab' : 'default'
+  }
+  function up(e) {
+    if (!pressed || !e.isPrimary) return
+    pressed = false
+    const dx = e.clientX - startX, dy = e.clientY - startY
+    if (ceremony.phase === 'select' && e.pointerType === 'touch' &&
+        Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+      events.cycleSpread(dx < 0 ? 1 : -1)
+      return
+    }
+    if (moved) return
+    const item = hit(e)
+    if (item) events.select(item.kind, item.index)
+    clearHover()
+  }
+  function wheel(e) {
+    if (ceremony.phase !== 'select' || e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    // A trackpad flick is a burst followed by momentum. Require quiet
+    // before rearming, rather than stepping again during the long tail.
+    if (e.timeStamp - lastWheel > 160 || delta * scroll < 0) {
+      scroll = 0
+      wheeled = false
+    }
+    lastWheel = e.timeStamp
+    if (wheeled) return
+    scroll += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1)
+    if (Math.abs(scroll) >= 64) {
+      wheeled = true
+      events.cycleSpread(Math.sign(scroll))
+    }
+  }
+  function key(e) {
+    if (e.isComposing || e.keyCode === 229 || e.target.matches?.('input, textarea, [contenteditable]')) return
+    if (station === 'overview' && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
+      e.preventDefault()
+      rail.keys.add(e.code)
+    }
+  }
+  const on = (target, type, fn) => target.addEventListener(type, fn, { signal: listeners.signal })
+  // Unlock on the first gesture, before the question is submitted.
+  root.addEventListener('pointerdown', audio.unlock, { once: true, signal: listeners.signal })
+  root.addEventListener('keydown', audio.unlock, { once: true, signal: listeners.signal })
+  on(canvas, 'pointerdown', down)
+  on(canvas, 'wheel', wheel)
+  on(canvas, 'pointermove', move)
+  on(canvas, 'pointerup', up)
+  on(canvas, 'pointercancel', () => { pressed = false; clearHover() })
+  on(canvas, 'pointerleave', clearHover)
+  on(window, 'keydown', key)
+  on(window, 'keyup', e => rail.keys.delete(e.code))
+  on(window, 'blur', () => { rail.keys.clear(); pressed = false })
+  on(document, 'visibilitychange', visibility)
+  on(canvas, 'webglcontextlost', e => {
+    e.preventDefault()
+    lost = true
+    visibility()
+    // Release render targets on the old context, before Three replaces its handles.
+    environment?.dispose()
+    stations.releaseShadow()
+  })
+  on(canvas, 'webglcontextrestored', () => {
+    lost = false
+    makeEnvironment()
+    for (const object of loaded) lightMaterials(object)
+    deck?.restoreEnvironment(environment.texture)
+    renderer.shadowMap.autoUpdate = false
+    refreshShadows()
+    visibility()
+  })
+  const observer = new ResizeObserver(resize)
+  observer.observe(root)
+  resize()
+  const diagnostic = setInterval(() => {
+    stats.drawCalls = renderer.info.render.calls
+    stats.triangles = renderer.info.render.triangles
+    stats.fps = governor.fps
+  }, 600)
+
+  function makeEnvironment() {
+    const pmrem = new T.PMREMGenerator(renderer)
+    const room = new RoomEnvironment()
+    try { environment = pmrem.fromScene(room, 0.04, 0.1, 100, { size: 128 }) }
+    finally { room.dispose(); pmrem.dispose() }
+  }
+  function lightMaterials(object) {
+    object.traverse(mesh => {
+      if (!mesh.isMesh || !mesh.material.isMeshStandardMaterial) return
+      mesh.material.envMap = environment.texture
+      mesh.material.envMapIntensity = object.userData.intensity
+      mesh.castShadow = object.userData.castShadow && !mesh.material.transparent
+      mesh.receiveShadow = true
+    })
+  }
+  async function load(url) {
+    const { scene: object } = await loader.loadAsync(url)
+    if (disposed) { release([object]); return }
+    loaded.add(object)
+    stats.loadedAssets = loaded.size
+    object.userData.intensity = url === masterUrl ? 0.18 : url === roomUrl ? 0.09 : 0.28
+    object.userData.castShadow = url !== roomUrl
+    lightMaterials(object)
+    return object
+  }
+  function add(object) {
+    scene.add(object)
+    stations.attach(object)
+  }
+  async function init() {
+    const core = Promise.all([tableUrl, cardUrl, masterUrl].map(load))
+    makeEnvironment()
+    audio.prepare()
+    const [table, model, character] = await core
+    if (disposed) return
+    batchTable(table)
+    add(table)
+    add(character)
+    master = createTarotMaster(character)
+    deck = createCardDeck({
+      scene, model, audio, ceremony, cue: cardCue, maxAniso: renderer.capabilities.getMaxAnisotropy(),
+      upload: texture => { if (!disposed && !lost) renderer.initTexture(texture) },
+    })
+    deck.setSpreads(spreads)
+    await renderer.compileAsync(scene, camera)
+    if (disposed) return
+    // Force first-use pipeline and buffer creation before any visible ceremony.
+    // ANGLE can defer this work until the first draw, even after compileAsync.
+    const hidden = []
+    scene.traverse(obj => {
+      if (!obj.visible && (obj.isMesh || obj.isLine || obj.isPoints)) {
+        hidden.push(obj)
+        obj.visible = true
+      }
+    })
+    refreshShadows()
+    renderer.setScissor(0, 0, 1, 1)
+    renderer.setScissorTest(true)
+    renderer.render(scene, camera)
+    renderer.setScissorTest(false)
+    for (const obj of hidden) obj.visible = false
+    events.ready(audio.isMuted())
+    visibility()
+    const results = await Promise.allSettled(backgrounds.map(async ([url, x, y, z, yaw]) => {
+      const object = await load(url)
+      if (disposed) return
+      object.position.set(x, y, z)
+      object.rotation.y = yaw
+      add(object)
+      // The shifted story frustum reveals props culled in the original table shot.
+      // Prepare their programs and texture uploads while the station streams in.
+      object.traverse(mesh => {
+        const mat = mesh.material
+        if (mat?.map) renderer.initTexture(mat.map)
+        if (mat?.normalMap) renderer.initTexture(mat.normalMap)
+      })
+      if (!lost) await renderer.compileAsync(object, camera, scene)
+    }))
+    if (disposed) return
+    refreshShadows()
+    events.streamed(results.every(result => result.status === 'fulfilled'))
+  }
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    cancelAnimationFrame(raf)
+    clearInterval(diagnostic)
+    listeners.abort()
+    observer.disconnect()
+    ceremony.dispose()
+    stations.dispose()
+    audio.dispose()
+    deck?.dispose()
+    release([scene, ...loaded, ...boxes])
+    environment?.dispose()
+    renderer.dispose()
+  }
+  init().catch(error => {
+    if (!disposed) { dispose(); events.error(error) }
+  })
+  return {
+    dispose, setStation, focusStation, setDialogueBounds: rail.setDialogueBounds,
+    setSpreads(catalog) {
+      spreads = catalog
+      deck?.setSpreads(catalog)
+      if (listening()) rail.framePreview(deck, width, height)
+    },
+    setRitualState(phase, spread) {
+      greeting = 0
+      if (phase === 'select' || phase === 'question') {
+        if (!listening() && ceremony.phase) resetCeremony()
+        deck.setRitualState(phase, spread)
+        ceremony.start(phase)
+        rail.framePreview(deck, width, height)
+        stations.setDrama('ritual')
+        nodDelay = phase === 'select' ? 0.25 : 0
+        if (phase === 'question') master.setPose('guide')
+        else brassTick()
+        return
+      }
+      deck?.setRitualState(phase, spread)
+      ceremony.start(phase)
+      reading = phase === 'reading'
+      if (reading) {
+        rail.frameStory(deck, width, height)
+        stations.setDrama('story')
+        master.setPose('guide')
+      } else if (phase === 'shuffle') {
+        audio.unlock()
+        nodDelay = 0
+        rail.focus('ritual', mobile, spread.card_count > 3)
+        if (!reduced.matches) rail.establish()
+        master.setPose('think')
+        master.setLookTarget(null)
+        stations.setDrama('divine')
+        deck.triggerShuffle()
+      } else {
+        rail.focus('ritual', mobile, spread?.card_count > 3)
+        stations.setDrama('ritual')
+        master.setPose('guide')
+      }
+    },
+    availableIndex() { return deck?.availableIndex() },
+    placeCard(i, card) {
+      if (!deck?.placeCard(i, card)) return false
+      glance = 0.95
+      return true
+    },
+    undoCard(i) {
+      nodDelay = glance = 0
+      deck?.undoCard(i)
+      master?.setPose('surprise')
+      greeting = 0.75
+    },
+    revealCard(index, card, reversed, delay) {
+      deck?.revealCard(index, card, reversed, delay)
+    },
+    setStoryBeat(beat, omitNarrative = false) {
+      greeting = 0
+      const closing = !beat && beatKind === 'advice'
+      beatKind = beat?.kind || ''
+      rail.setStoryBeat(beat)
+      linkedCard = beat?.linksTo?.[0] ?? -1
+      if (!closing) ceremony.setBeat(beatKind, omitNarrative)
+      if (!beat) {
+        deck?.setSpotlight()
+        master?.setLookTarget(null)
+        master?.setSpeaking(false)
+        master?.setPose('guide')
+        if (reading && station !== 'ritual') {
+          const item = station === 'daily' ? daily : answer
+          reading = false
+          ceremony.start('')
+          deck.setStation(station, mobile, width < 500)
+          if (item) deck.setDailyCard(item.card, item.reversed, false)
+          rail.focus(station, mobile)
+        }
+        stations.setDrama(station === 'overview' ? 'normal' : 'ritual')
+        return
+      }
+      const card = beatKind === 'card'
+      const echo = beatKind === 'narrative'
+      deck.setSpotlight(card ? Math.max(0, beat.cardIndex) : -1, echo, beat.linksTo)
+      master.perform(beat)
+      stations.setDrama(echo ? 'divine' : 'story')
+      if (beatKind === 'advice') audio.playFinaleResolution(beat.quiet || reduced.matches)
+      else audio.playHoverTick()
+    },
+    setSpeaking(active) { master?.setSpeaking(active) },
+    triggerSpeakPulse(last) { master?.triggerSpeakPulse(last) },
+    setDrama(mode) {
+      stations.setDrama(mode)
+      if (mode === 'divine') master?.setPose('meditate')
+    },
+    alignArmillary(item) {
+      audio.unlock()
+      daily = item
+      deck.preload(item.card)
+      ceremony.start('daily')
+      stations.alignArmillary()
+    },
+    startWeighing(item) {
+      audio.unlock()
+      answer = { ...item, shown: false }
+      deck.preload(item.card)
+      ceremony.start('yesno')
+      stations.startWeighing()
+    },
+    setDailyCard: (...args) => deck?.setDailyCard(...args),
+    setYesNoCard: (...args) => deck?.setYesNoCard(...args),
+    setYesNoVerdict: stations.setVerdict,
+    setCodexCard(...args) {
+      if (args[0]) stations.pulseDrawer()
+      deck?.setCodexCard(...args)
+    },
+    rotateCard: (x, y) => deck?.rotate(x, y),
+    replayJournalReading(spread, cards) {
+      if (reading && station !== 'ritual') return
+      reading = true
+      ceremony.start('reading')
+      deck.replayJournalReading(spread, cards)
+      rail.frameStory(deck, width, height, true)
+    },
+    setTone: stations.setTone,
+    setMuted(muted) { audio.setMuted(muted); if (!muted) brassTick() },
+  }
+}

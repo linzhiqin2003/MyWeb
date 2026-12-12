@@ -20,12 +20,7 @@ const BlogManagerView = () => import('../views/BlogManagerView.vue')
 const AuthView = () => import('../views/AuthView.vue')
 const QuestionGenView = () => import('../views/QuestionGenView.vue')
 const PortfolioHomeView = () => import('../views/PortfolioHomeView.vue')
-const TarotSanctumView = () => import('../views/tarot/TarotSanctumView.vue')
-const TarotRitualView = () => import('../views/tarot/TarotRitualView.vue')
-const TarotDailyView = () => import('../views/tarot/TarotDailyView.vue')
-const TarotYesNoView = () => import('../views/tarot/TarotYesNoView.vue')
-const TarotCodexView = () => import('../views/tarot/TarotCodexView.vue')
-const TarotJournalView = () => import('../views/tarot/TarotJournalView.vue')
+const TarotAtelierView = () => import('../views/tarot/TarotAtelierView.vue')
 
 // 默认站点标题
 const DEFAULT_TITLE = 'LZQ的个人空间'
@@ -169,43 +164,20 @@ const router = createRouter({
     // ========================================
     // Tarot 模块 - /tarot 路径下
     // ========================================
-    {
-      path: '/tarot',
-      name: 'tarot',
-      component: TarotSanctumView,
-      meta: { public: true, title: 'Tarot Sanctum | LZQ' }
-    },
-    {
-      path: '/tarot/ritual',
-      name: 'tarot-ritual',
-      component: TarotRitualView,
-      meta: { public: true, title: 'Tarot Ritual | LZQ' }
-    },
-    {
-      path: '/tarot/daily',
-      name: 'tarot-daily',
-      component: TarotDailyView,
-      meta: { public: true, title: '今日神谕 | Tarot Sanctum' }
-    },
-    {
-      path: '/tarot/yesno',
-      name: 'tarot-yesno',
-      component: TarotYesNoView,
-      meta: { public: true, title: '是非一问 | Tarot Sanctum' }
-    },
-    {
-      path: '/tarot/codex',
-      name: 'tarot-codex',
-      component: TarotCodexView,
-      meta: { public: true, title: '星图典藏 | Tarot Sanctum' }
-    },
-    {
-      path: '/tarot/journal',
-      name: 'tarot-journal',
-      component: TarotJournalView,
-      meta: { public: true, title: '占卜手记 | Tarot Sanctum' }
-    },
-
+    ...[
+      ['overview', '林间观星阁'],
+      ['ritual', '牌阵仪式'],
+      ['daily', '今日神谕'],
+      ['yesno', '是非一问'],
+      ['codex', '星图典藏'],
+      ['journal', '占卜手记'],
+    ].map(([initialStation, title]) => ({
+      path: initialStation === 'overview' ? '/tarot' : '/tarot/' + initialStation,
+      name: initialStation === 'overview' ? 'tarot' : 'tarot-' + initialStation,
+      component: TarotAtelierView,
+      props: { initialStation },
+      meta: { public: true, title: title + ' | ARCANA' },
+    })),
   ]
 })
 

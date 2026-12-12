@@ -1,0 +1,404 @@
+{
+  "asset": "tarot-master.glb",
+  "units": "m",
+  "up": "+Y",
+  "forward": "+Z",
+  "triangles": 14942,
+  "bytes": 633152,
+  "boundingBox": {
+    "min": [
+      -0.388389,
+      0.0,
+      -0.362
+    ],
+    "max": [
+      0.388389,
+      1.62,
+      0.512792
+    ]
+  },
+  "nodes": {
+    "Master_ForearmL": {
+      "parent": "Master_ArmL",
+      "localPivot": [
+        0.072,
+        -0.17,
+        0.112
+      ],
+      "worldPivot": [
+        0.282,
+        0.9,
+        0.132
+      ],
+      "triangles": 808
+    },
+    "Master_ArmL": {
+      "parent": "Master_BodyRoot",
+      "localPivot": [
+        0.21,
+        0.45,
+        0.02
+      ],
+      "worldPivot": [
+        0.21,
+        1.07,
+        0.02
+      ],
+      "triangles": 288
+    },
+    "Master_CardAnchor": {
+      "parent": "Master_ForearmR",
+      "localPivot": [
+        -0.005,
+        0.12,
+        0.263
+      ],
+      "worldPivot": [
+        -0.287,
+        1.02,
+        0.395
+      ]
+    },
+    "Master_ForearmR": {
+      "parent": "Master_ArmR",
+      "localPivot": [
+        -0.072,
+        -0.17,
+        0.112
+      ],
+      "worldPivot": [
+        -0.282,
+        0.9,
+        0.132
+      ],
+      "triangles": 808
+    },
+    "Master_ArmR": {
+      "parent": "Master_BodyRoot",
+      "localPivot": [
+        -0.21,
+        0.45,
+        0.02
+      ],
+      "worldPivot": [
+        -0.21,
+        1.07,
+        0.02
+      ],
+      "triangles": 288
+    },
+    "Master_EyesClosed": {
+      "parent": "Master_Head",
+      "localPivot": [
+        0.0,
+        0.16,
+        0.08
+      ],
+      "worldPivot": [
+        0.0,
+        1.33,
+        0.08
+      ],
+      "defaultVisible": false,
+      "localScale": [
+        0.0001,
+        0.0001,
+        0.0001
+      ],
+      "triangles": 276
+    },
+    "Master_EyesHappy": {
+      "parent": "Master_Head",
+      "localPivot": [
+        0.0,
+        0.16,
+        0.08
+      ],
+      "worldPivot": [
+        0.0,
+        1.33,
+        0.08
+      ],
+      "defaultVisible": false,
+      "localScale": [
+        0.0001,
+        0.0001,
+        0.0001
+      ],
+      "triangles": 276
+    },
+    "Master_EyesOpen": {
+      "parent": "Master_Head",
+      "localPivot": [
+        0.0,
+        0.16,
+        0.08
+      ],
+      "worldPivot": [
+        0.0,
+        1.33,
+        0.08
+      ],
+      "defaultVisible": true,
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "triangles": 576
+    },
+    "Master_MouthOpen": {
+      "parent": "Master_Head",
+      "localPivot": [
+        0.0,
+        0.16,
+        0.08
+      ],
+      "worldPivot": [
+        0.0,
+        1.33,
+        0.08
+      ],
+      "defaultVisible": true,
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "triangles": 160
+    },
+    "Master_MouthSmile": {
+      "parent": "Master_Head",
+      "localPivot": [
+        0.0,
+        0.16,
+        0.08
+      ],
+      "worldPivot": [
+        0.0,
+        1.33,
+        0.08
+      ],
+      "defaultVisible": false,
+      "localScale": [
+        0.0001,
+        0.0001,
+        0.0001
+      ],
+      "triangles": 86
+    },
+    "Master_MouthSurprised": {
+      "parent": "Master_Head",
+      "localPivot": [
+        0.0,
+        0.16,
+        0.08
+      ],
+      "worldPivot": [
+        0.0,
+        1.33,
+        0.08
+      ],
+      "defaultVisible": false,
+      "localScale": [
+        0.0001,
+        0.0001,
+        0.0001
+      ],
+      "triangles": 88
+    },
+    "Master_Head": {
+      "parent": "Master_BodyRoot",
+      "localPivot": [
+        0.0,
+        0.55,
+        0.0
+      ],
+      "worldPivot": [
+        0.0,
+        1.17,
+        0.0
+      ],
+      "triangles": 4340
+    },
+    "Master_Torso": {
+      "parent": "Master_BodyRoot",
+      "localPivot": [
+        0.0,
+        -0.04,
+        0.0
+      ],
+      "worldPivot": [
+        0.0,
+        0.58,
+        0.0
+      ],
+      "triangles": 4248
+    },
+    "Master_BodyRoot": {
+      "parent": null,
+      "localPivot": [
+        0.0,
+        0.62,
+        0.0
+      ],
+      "worldPivot": [
+        0.0,
+        0.62,
+        0.0
+      ]
+    },
+    "Master_Chair": {
+      "parent": null,
+      "localPivot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "worldPivot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "triangles": 2700
+    }
+  },
+  "expressions": {
+    "default": [
+      "Master_EyesOpen",
+      "Master_MouthOpen"
+    ],
+    "usage": "For each expression mesh set scale.setScalar(1) once, then set visible=true on one eyes and one mouth node. Inactive variants ship at scale 0.0001 inside the head.",
+    "greet": [
+      "Master_EyesHappy",
+      "Master_MouthOpen"
+    ],
+    "guide": [
+      "Master_EyesOpen",
+      "Master_MouthSmile"
+    ],
+    "divine": [
+      "Master_EyesClosed",
+      "Master_MouthSmile"
+    ]
+  },
+  "verification": {
+    "blender": "5.2.3 LTS",
+    "reimported": true,
+    "seatTop": 0.56,
+    "kneeMaxZ": 0.257,
+    "allExpressionsClearSkinHairAndGlasses": true,
+    "armTableIntersections": 0,
+    "checkedPoses": [
+      "rest",
+      "greet",
+      "guide",
+      "divine"
+    ],
+    "table": {
+      "worldZ": 0,
+      "masterWorldZ": -1.46,
+      "radius": 1.18,
+      "rimY": 0.845
+    }
+  },
+  "poses": {
+    "greet": {
+      "Master_ArmL": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "Master_ForearmL": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "Master_ArmR": [
+        -0.051025,
+        -0.12607,
+        -0.224158,
+        0.965016
+      ],
+      "Master_ForearmR": [
+        0.097035,
+        -0.654723,
+        -0.636205,
+        0.396441
+      ],
+      "Master_Head": [
+        -0.028242,
+        -0.03642,
+        0.060079,
+        0.997129
+      ]
+    },
+    "guide": {
+      "Master_ArmL": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "Master_ForearmL": [
+        -0.037795,
+        0.060281,
+        0.096592,
+        0.992778
+      ],
+      "Master_ArmR": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "Master_ForearmR": [
+        -0.037795,
+        -0.060281,
+        -0.096592,
+        0.992778
+      ],
+      "Master_Head": [
+        0.016522,
+        0.034426,
+        -0.026766,
+        0.998912
+      ]
+    },
+    "divine": {
+      "Master_ArmL": [
+        0.047579,
+        -0.02129,
+        -0.062901,
+        0.996658
+      ],
+      "Master_ForearmL": [
+        -0.273328,
+        -0.039446,
+        0.626539,
+        0.728825
+      ],
+      "Master_ArmR": [
+        0.047579,
+        0.02129,
+        0.062901,
+        0.996658
+      ],
+      "Master_ForearmR": [
+        -0.273328,
+        0.039446,
+        -0.626539,
+        0.728825
+      ],
+      "Master_Head": [
+        0.095846,
+        0.0,
+        0.0,
+        0.995396
+      ]
+    }
+  },
+  "poseFormat": "Local glTF rotation quaternions [x, y, z, w]. Set expressions separately."
+}

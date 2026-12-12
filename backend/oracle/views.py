@@ -1,6 +1,10 @@
+import hashlib
+import json
 from datetime import date, datetime
 
+from django.db import transaction
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,115 +19,112 @@ from .services import (
     pick_daily_index,
     pick_daily_reversed,
     polarity_verdict,
+    validate_screenplay,
 )
 
 
-def _normalize_cards(raw_cards):
-    normalized = []
-    for item in raw_cards or []:
-        if not isinstance(item, dict):
-            continue
-        name = (item.get("name") or "").strip()
-        if not name:
-            continue
-        reversed_ = bool(item.get("reversed") or item.get("is_reversed"))
-        normalized.append(
-            {
-                "name": name,
-                "name_cn": item.get("name_cn") or "",
-                "position": item.get("position") or "",
-                "position_cn": item.get("position_cn") or "",
-                "reversed": reversed_,
-                "is_reversed": reversed_,
-                "keywords": item.get("keywords") or [],
-                "meaning": item.get("meaning") or meaning_for(name, reversed_),
-            }
-        )
-    return normalized
+def _text(value, length):
+    return value.strip()[:length] if isinstance(value, str) else ""
 
 
-def _persist_reading(question, spread, spread_type, mode, result, cards):
+def _draw(data):
+    if not isinstance(data, dict):
+        raise ValidationError("Expected a draw")
+    question = _text(data.get("question"), 2000)
+    raw = data.get("cards")
+    if not question or not isinstance(raw, list) or not 1 <= len(raw) <= 10:
+        raise ValidationError("Supply a question and one to ten cards")
+    spread_type = _text(data.get("spread_type"), 50) or "reading"
+    mode = _text(data.get("mode"), 20).lower()
+    if mode not in {"ritual", "daily", "yesno"}:
+        mode = "ritual"
+    spread = Spread.objects.filter(name=spread_type).first()
+    cards = []
+    for i, item in enumerate(raw):
+        if not isinstance(item, dict) or not _text(item.get("name"), 100):
+            raise ValidationError("Invalid card")
+        card = {
+            "name": _text(item["name"], 100),
+            "name_cn": _text(item.get("name_cn"), 100),
+            "reversed": bool(item.get("reversed") or item.get("is_reversed")),
+            "meaning": _text(item.get("meaning"), 250),
+        }
+        for key, field in (("position", "positions"), ("position_cn", "positions_cn")):
+            labels = getattr(spread, field, []) or []
+            card[key] = _text(item.get(key), 100) or (labels[i] if i < len(labels) else "")
+        cards.append(card)
+    return question, spread, spread_type, mode, cards
+
+
+@transaction.atomic
+def _persist_reading(question, spread, spread_type, mode, cards, result, commit_key=None):
+    names = [item["name"] for item in cards]
+    queryset = TarotCard.objects.filter(name__in=names).order_by("pk")
+    if commit_key:
+        # Serialize retries on the same draw without holding a lock during generation.
+        queryset = queryset.select_for_update()
+    catalog = {card.name: card for card in queryset}
+    if commit_key:
+        if len(catalog) != len(set(names)):
+            raise ValidationError("Unknown card in finalized draw")
+        existing = Reading.objects.filter(session_key=commit_key).first()
+        if existing:
+            return existing
     reading = Reading.objects.create(
-        question=question,
-        spread=spread,
-        spread_type=spread_type or (spread.name if spread else "reading"),
-        mode=mode,
+        session_key=commit_key, question=question, spread=spread,
+        spread_type=spread_type, mode=mode,
         ai_interpretation=result.get("interpretation") or "",
         ai_summary=result.get("summary") or "",
         ai_advice=result.get("advice") or "",
         tone=result.get("tone") or "",
         verdict=result.get("verdict") or "",
     )
-    for index, item in enumerate(cards):
-        db_card = TarotCard.objects.filter(name=item["name"]).first()
-        if not db_card:
-            continue
-        ReadingCard.objects.create(
-            reading=reading,
-            card=db_card,
-            position_index=index,
-            position_name=item.get("position_cn") or item.get("position") or f"Position {index + 1}",
-            is_reversed=bool(item.get("reversed")),
+    ReadingCard.objects.bulk_create([
+        ReadingCard(
+            reading=reading, card=catalog[item["name"]], position_index=i,
+            position_name=item["position_cn"] or item["position"] or f"Position {i + 1}",
+            is_reversed=item["reversed"],
         )
+        for i, item in enumerate(cards) if item["name"] in catalog
+    ])
     return reading
 
 
 class DivinationView(APIView):
     def post(self, request):
-        question = (request.data.get("question") or "").strip()
-        cards_data = request.data.get("cards")
-        spread_type = request.data.get("spread_type") or "reading"
-        mode = (request.data.get("mode") or "ritual").strip().lower()
-        if mode not in {"ritual", "daily", "yesno"}:
-            mode = "ritual"
-
-        if not question or not cards_data:
-            return Response(
-                {"error": "Missing question or cards"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        cards = _normalize_cards(cards_data)
-        if not cards:
-            return Response(
-                {"error": "No valid cards provided"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        spread = Spread.objects.filter(name=spread_type).first()
-        spread_name_cn = ""
-        if spread:
-            spread_name_cn = spread.name_cn
-            for i, card in enumerate(cards):
-                if not card["position"] and i < len(spread.positions):
-                    card["position"] = spread.positions[i]
-                if not card["position_cn"] and i < len(spread.positions_cn or []):
-                    card["position_cn"] = spread.positions_cn[i]
-
-        prompt = build_prompt(
-            question=question,
-            cards=cards,
-            spread_type=spread_type,
-            spread_name_cn=spread_name_cn,
-            mode=mode,
-        )
-        result = consult_oracle(prompt, mode=mode)
-
+        draw = _draw(request.data)
+        question, spread, spread_type, mode, cards = draw
+        persist = request.data.get("persist", True)
+        if not isinstance(persist, bool):
+            raise ValidationError("persist must be a boolean")
+        prompt = build_prompt(question, cards, spread_type, spread.name_cn if spread else "", mode)
+        result = consult_oracle(prompt, mode=mode, cards=cards)
         if mode == "yesno" and not result.get("verdict"):
             result["verdict"] = polarity_verdict(cards)
+        reading = _persist_reading(*draw, result) if persist else None
+        return Response({**result, "reading_id": reading.pk if reading else None})
 
-        reading = _persist_reading(question, spread, spread_type, mode, result, cards)
 
-        return Response(
-            {
-                "interpretation": result["interpretation"],
-                "summary": result["summary"],
-                "advice": result["advice"],
-                "tone": result["tone"],
-                "verdict": result.get("verdict") or "",
-                "reading_id": reading.id,
-            }
-        )
+class CommitReadingView(APIView):
+    def post(self, request):
+        draw = _draw(request.data)
+        question, _, spread_type, mode, cards = draw
+        raw = request.data.get("result")
+        if not isinstance(raw, dict) or raw.get("schema") != 2:
+            raise ValidationError("Expected a finalized screenplay")
+        # Rebuild legacy columns from the validated lines, never trust posted aliases.
+        source = raw.get("source")
+        if source not in ("ai", "server_fallback", "offline"):
+            raise ValidationError("Invalid screenplay source")
+        result = validate_screenplay(raw, cards, mode, source=source)
+        if not result:
+            raise ValidationError("Invalid screenplay")
+        # A client nonce distinguishes separate performances of identical words.
+        nonce = _text(request.data.get("commit_id"), 100)
+        payload = json.dumps([nonce, question, spread_type, mode, cards, result], sort_keys=True)
+        key = "tarot:" + hashlib.sha256(payload.encode()).hexdigest()
+        reading = _persist_reading(*draw, result, commit_key=key)
+        return Response({"reading_id": reading.pk})
 
 
 class DailyOracleView(APIView):

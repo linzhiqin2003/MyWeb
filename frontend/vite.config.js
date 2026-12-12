@@ -30,7 +30,8 @@ export default defineConfig({
           'vue-vendor': ['vue', 'vue-router'],
           // Markdown 解析
           'markdown': ['marked'],
-          // 其他大型库可以按需添加
+          // Three.js 仅在塔罗 3D 空间按需加载
+          'three-vendor': ['three'],
         },
         // 优化 chunk 命名
         chunkFileNames: 'assets/[name]-[hash].js',
