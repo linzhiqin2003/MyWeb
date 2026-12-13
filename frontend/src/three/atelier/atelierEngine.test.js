@@ -81,3 +81,13 @@ test('static cabinet batches preserve the entire moving drawer hierarchy', async
   cabinet.traverseVisible(child => { if (child.isMesh) draws++ })
   assert.equal(draws, 19)
 })
+
+test('static batching explicitly protects the curved journal even if Codex is shared', async () => {
+  const root = await readModel('station-lectern')
+  const book = root.getObjectByName('Journal_Book')
+  const page = book.children.find(mesh => mesh.material.name === 'Codex')
+  root.add(page.clone(), page.clone())
+  engine.batchStatic(root)
+  assert.ok(page.visible && !page.userData.batched)
+  assert.equal(root.children.filter(m => m.userData.batched).length, 2)
+})

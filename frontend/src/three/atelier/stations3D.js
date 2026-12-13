@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { createArmillary } from './armillary.js'
+import { createJournalBook, isJournalPage } from './journalBook3D.js'
 import { createHaloMaterial, createSacredSigilMaterial, createIncenseMaterial, createCandleFlameMaterial, createMoonbeamMaterial, createSoftRadialTexture } from './shaders.js'
 import { dampAlpha } from './navigation.js'
 
@@ -38,7 +39,7 @@ const DRAMA_LEVELS = {
   story: { sky: 0.13, moon: 0.94, warmL: 1.95, warmR: 2.10, pool: 2.55, beam: 0.20 },
 }
 
-export function createStations(scene, refreshShadows) {
+export function createStations(scene, refreshShadows, bookOptions) {
   // Subtle midnight atmospheric depth so far stone corners recede into chiaroscuro mystery
   scene.fog = new T.FogExp2(0x070b0e, 0.072)
 
@@ -114,12 +115,15 @@ export function createStations(scene, refreshShadows) {
   const pans = []
   let hovering = false, gleam = 0
   const armillary = createArmillary()
+  let journal
   let drawer, drawerBase, scale, quartz, target = 0, open = false, time = 0, dustTime = 0
   let dramaKey = 'normal', weighing = -1, verdict = null, settled = false, settling = false, flash = 0
   const spring = { angle: 0, velocity: 0, pendulum: 0, swing: 0 }
 
   function attach(root) {
     const find = id => root.getObjectByName(id)
+    const pages = find('Journal_Book')?.children.find(isJournalPage)
+    if (pages) journal = createJournalBook(pages, bookOptions)
     if (find('Armillary_Core')) armillary.attach(root)
     find('Prop_Censer')?.add(incense)
     if (find('Cabinet_DrawerActive')) {
@@ -161,6 +165,7 @@ export function createStations(scene, refreshShadows) {
   }
 
   function quality(mobile, level) {
+    journal?.quality(mobile, level)
     const size = mobile ? 512 : 1024
     if (moon.shadow.mapSize.width !== size) {
       moon.shadow.mapSize.set(size, size)
@@ -274,6 +279,8 @@ export function createStations(scene, refreshShadows) {
 
   return {
     attach, tick, quality,
+    get journal() { return journal },
+    leaveJournal() { journal?.hide() },
     hoverRitual(value) { hovering = value },
     get aligned() { return armillary.aligned },
     get settled() { return settled },
@@ -307,6 +314,7 @@ export function createStations(scene, refreshShadows) {
       moon.shadow.mapPass = null
     },
     dispose() {
+      journal?.dispose()
       moon.shadow.dispose()
       if (!incense.parent) { incense.geometry.dispose(); incense.material.dispose() }
     },

@@ -1,6 +1,7 @@
 import { Vector3, Euler, Quaternion, MathUtils } from 'three'
 import { constrainFrame, createEnvelope, solveStoryFrame, storyEye, storyRailX, storyShot } from './storyFraming.js'
 import { motionDelta, moveInAtelier, dampAlpha } from './navigation.js'
+import { solveJournalFrame } from './journalFraming.js'
 
 // Eye, look target, vertical field of view.
 const shots = {
@@ -9,7 +10,6 @@ const shots = {
   daily: [[-1.48, 1.72, -0.02, -1.93, 1.44, -1.46, 38], [-1.53, 1.73, -0.16, -1.91, 1.34, -1.38, 51]],
   yesno: [[1.43, 1.68, -0.18, 1.87, 1.34, -1.80, 36], [1.58, 1.67, -0.05, 1.99, 1.15, -1.78, 56]],
   codex: [[0, 1.63, -0.58, 0, 1.56, -2.1, 42], [0, 1.7, -0.62, 0, 1.54, -2, 62]],
-  journal: [[0.98, 1.92, 0.59, 2.18, 0.94, 0.47, 41], [0.93, 2, 0.58, 2.18, 0.72, 0.25, 64]],
 }
 
 export function createAtelierCamera(camera, pointer) {
@@ -27,6 +27,36 @@ export function createAtelierCamera(camera, pointer) {
   const frame = { fanTop: 0, side: 0, bottom: 0 }
   let shotTime = 0, shotIndex = -1, finale = false
   let fromX = 0, fromPush = 0, x = 0, push = 0
+  let journal = null
+
+  function frameJournal(mesh, mode) {
+    if (!mesh || !width || !height) return
+    invocation = null
+    if (journal && journal.mode === mode && journal.width === width && journal.height === height &&
+        journal.safe === safe && journal.dialogue === dialogue) return
+    const lens = solveJournalFrame(mesh, { width, height, mode, safeTop: safe, bottomBoundary: dialogue || height })
+    start.copy(camera.position)
+    fromRotation.copy(camera.quaternion)
+    initialFov = camera.fov
+    initialOffset = camera.view?.enabled ? camera.view.offsetY : 0
+    const startX = camera.view?.enabled ? camera.view.offsetX : 0
+    journal = { mesh, mode, width, height, safe, dialogue, lens, startX }
+    elapsed = 0
+    frame.side = lens.side
+    frame.bottom = lens.bottom
+  }
+
+  function journalTick(dt, reduced) {
+    const { lens, startX } = journal
+    if (elapsed >= 0.55) return
+    elapsed = reduced ? 0.55 : Math.min(0.55, elapsed + dt)
+    const t = MathUtils.smootherstep(elapsed, 0, 0.55)
+    camera.position.lerpVectors(start, lens.eye, t)
+    camera.quaternion.slerpQuaternions(fromRotation, lens.rotation, t)
+    camera.fov = MathUtils.lerp(initialFov, lens.fov, t)
+    offset = MathUtils.lerp(initialOffset, lens.offsetY, t)
+    camera.setViewOffset(width, height, MathUtils.lerp(startX, lens.offsetX, t), offset, width, height)
+  }
 
   function setStoryBeat(beat) {
     shotTime = 0
@@ -61,7 +91,8 @@ export function createAtelierCamera(camera, pointer) {
     dialogue = bounds?.top || 0
     safe = bounds?.safe || 0
     readingTop = bounds?.readingTop || 0
-    if (invocation) solveStoryFrame(deck.storyBounds(width), width, height, readingTop, safe, solution)
+    if (journal) frameJournal(journal.mesh, journal.mode)
+    else if (invocation) solveStoryFrame(deck.storyBounds(width), width, height, readingTop, safe, solution)
     else if (deck) frameStory(deck, width, height, false, preview)
   }
 
@@ -98,6 +129,7 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   function invoke(v, portrait) {
+    journal = null
     if (invocation !== v) {
       start.copy(camera.position)
       fromRotation.copy(camera.quaternion)
@@ -151,6 +183,7 @@ export function createAtelierCamera(camera, pointer) {
 
   function focus(next, isMobile, wideSpread = dense) {
     invocation = null
+    journal = null
     intro = freeLook = false
     deck = null
     x = push = 0
@@ -165,7 +198,7 @@ export function createAtelierCamera(camera, pointer) {
     station = next
     const p = next === 'ritual' && !isMobile && !dense
       ? [0, 1.84, 1.28, 0, 1.07, -0.22, 55]
-      : shots[next][isMobile ? 1 : 0]
+      : (shots[next] || shots.overview)[isMobile ? 1 : 0]
     goal.fromArray(p)
     yaw = Math.atan2(p[0] - p[3], p[2] - p[5])
     pitch = Math.atan2(p[4] - p[1], Math.hypot(p[0] - p[3], p[2] - p[5]))
@@ -215,6 +248,7 @@ export function createAtelierCamera(camera, pointer) {
 
   function tick(dt, reduced) {
     if (invocation) return invocationTick()
+    if (journal) return journalTick(dt, reduced)
     if (deck) return storyTick(dt, reduced)
     if (station === 'overview' && keys.size) {
       freeLook = true
@@ -245,7 +279,7 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   return {
-    tick, focus, establish, frameStory, invoke, setStoryBeat, setDialogueBounds, keys, frame,
+    tick, focus, establish, frameStory, frameJournal, invoke, setStoryBeat, setDialogueBounds, keys, frame,
     setViewport(cards, w, h) {
       stationDeck = cards
       width = w

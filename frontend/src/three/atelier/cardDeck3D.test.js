@@ -298,9 +298,10 @@ test('portrait overview resting fan and station GLB corners clear measured botto
   const point = new T.Vector3()
   let minSide = Infinity, minBottom = Infinity
   for (const [w, h] of [[390, 844], [390, 700], [320, 568], [768, 1024]]) {
-    for (const id of ['overview', 'ritual', 'daily', 'yesno', 'codex', 'journal']) {
+    // The journal has no card-deck envelope. journalBook3D.test projects its GLB pages instead.
+    for (const id of ['overview', 'ritual', 'daily', 'yesno', 'codex']) {
       const sheet = Math.min(420, Math.max(300, h * 0.52))
-      const top = h - ({ overview: 182, ritual: 130, daily: 228, yesno: 221, codex: sheet + 16, journal: h * 0.53 + 16 })[id]
+      const top = h - ({ overview: 182, ritual: 130, daily: 228, yesno: 221, codex: sheet + 16 })[id]
       view(id, w, h)
       rail.setViewport(deck, w, h)
       rail.setDialogueBounds({ top, height: h - top, safe: 66 })

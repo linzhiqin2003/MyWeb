@@ -37,7 +37,7 @@ export function observeAtelierViewport(root, update) {
   }
   function bind() {
     resize.disconnect()
-    panels = [...root.querySelectorAll('.at-veil, .at-dialogue, .at-side, .at-oracle, .at-overview, .at-shuffle, .at-actions, .at-progress:not(.picking)')]
+    panels = [...root.querySelectorAll('.at-veil, .at-dialogue, .at-side, .at-oracle, .at-overview, .at-shuffle, .at-actions, .journal-controls, .at-progress:not(.picking)')]
     for (const el of [root, hud, ...panels]) resize.observe(el)
     measure()
   }

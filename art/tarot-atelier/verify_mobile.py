@@ -393,13 +393,16 @@ class Tour:
         self.checkpoint('yesno', True, True)
         self.home()
         self.open_station('journal')
-        entries = self.p.locator('.at-journal details')
+        entries = self.p.locator('.journal-index button')
         assert entries.count() >= 2
-        entries.last.locator('summary').tap()
-        assert entries.last.locator('h3').count() >= 3
+        entries.last.focus()
+        self.p.wait_for_timeout(950)
         self.checkpoint('journal', True, True)
-        self.scroll('.at-journal .at-scroll')
-        assert self.p.locator('.at-journal .at-scroll').evaluate('e=>e.scrollTop>0 || e.scrollHeight<=e.clientHeight')
+        self.tap('.journal-controls .read')
+        assert self.p.locator('.journal-scroll h3').count() >= 3
+        self.scroll('.journal-scroll')
+        assert self.p.locator('.journal-scroll').evaluate('e=>e.scrollTop>0 || e.scrollHeight<=e.clientHeight')
+        self.tap('[aria-label="合上长文"]')
         self.wait('station', 'journal')
         assert self.p.evaluate('plays===2 && song.currentTime>5')
         self.data['audio'] = self.p.evaluate('({plays,seconds:+song.currentTime.toFixed(2),duration:+song.duration.toFixed(2)})')
@@ -537,8 +540,8 @@ def resilience(playwright):
         }]))""")
         p.goto(URL + '/journal', wait_until='domcontentloaded')
         tour.wait('stage', 'fallback')
-        tour.tap('.at-journal summary')
-        assert '旧版释义' in p.locator('.at-journal details').inner_text()
+        tour.tap('.journal-static .journal-index button')
+        assert '旧版释义' in p.locator('.journal-static').inner_text()
         results['legacyJournal'] = True
         results['fallback'] = tour.data['visited']
         assert not tour.data['errors'], tour.data
