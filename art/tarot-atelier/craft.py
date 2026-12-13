@@ -45,7 +45,18 @@ def tex(tree, name, color=False):
     return n.outputs[0]
 
 
-def material(name, color="ffffff", rough=0.5, metal=0, map=None, bump=None, shine=0, alpha=1, emit=0):
+def material(
+    name,
+    color="ffffff",
+    rough=0.5,
+    metal=0,
+    map=None,
+    bump=None,
+    shine=0,
+    alpha=1,
+    emit=0,
+    rough_map=None,
+):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     mat.use_backface_culling = name not in ("Ivy", "Quartz", "Ribbon", "Feather")
@@ -72,13 +83,19 @@ def material(name, color="ffffff", rough=0.5, metal=0, map=None, bump=None, shin
     b.inputs["Roughness"].default_value = rough
     if shine:
         b.inputs["Sheen Weight"].default_value = shine
-        b.inputs["Sheen Tint"].default_value = (0.023, 0.062, 0.042, 1)
-    if map == "ormolu":
+        b.inputs["Sheen Tint"].default_value = (
+            (0.16, 0.012, 0.028, 1) if name == "Ribbon" else (0.023, 0.062, 0.042, 1)
+        )
+    if map in ("ormolu", "plinth"):
         sep = tree.nodes.new("ShaderNodeSeparateColor")
         sep.location = (-370, -120)
-        link(tex(tree, "brush"), sep.inputs[0])
+        link(tex(tree, "brush" if map == "ormolu" else "plinth-orm"), sep.inputs[0])
         link(sep.outputs[1], b.inputs["Roughness"])
         link(sep.outputs[2], b.inputs["Metallic"])
+    if rough_map:
+        sep = tree.nodes.new("ShaderNodeSeparateColor")
+        link(tex(tree, rough_map), sep.inputs[0])
+        link(sep.outputs[1], b.inputs["Roughness"])
     if bump:
         node = tree.nodes.new("ShaderNodeNormalMap")
         node.location = (-310, -430)
@@ -109,12 +126,18 @@ paper = "Vellum"
 wax = "IvoryWax"
 
 
-def palette():
+def palette(asset):
     for name, c in [(wood, "cfc2b6"), (dark, "a3968d"), (wood2, "eadecf")]:
-        material(name, c, 0.36, map="walnut")
+        material(name, c, 0.36, map="walnut", rough_map="worn" if asset == "atelier-room" else None)
     material(ebony, "26191a", 0.39)
-    material(brass, map="ormolu")
-    material(gold, "edbd65", 0.23, 0.88)
+    is_scale = asset == "station-scale"
+    material(brass, map="ormolu", bump="hammer" if is_scale else None)
+    gilt = material(gold, map="plinth") if is_scale else material(gold, "f3c66f", 0.28, 0.84)
+    if asset == "divination-table":
+        tree = gilt.node_tree
+        shader = tree.nodes.get("Principled BSDF")
+        tree.links.new(tex(tree, "coals", True), shader.inputs["Emission Color"])
+        shader.inputs["Emission Strength"].default_value = 3.2
     material("Niello", "57321a", 0.34, 0.74)
     material("Lead", "322d30", 0.42, 0.7)
     material(stone, rough=0.72, map="travertine")
@@ -124,8 +147,8 @@ def palette():
     material("Luna", map="selenite", emit=3.6)
     material("Cassone", map="cassone", rough=0.46)
     material("Chart", map="luna", rough=0.81)
-    material("ForestVelvet", map="velour", rough=0.96, bump="nap", shine=0.12)
-    material("Quartz", "bfdfef", 0.085, 0.38, alpha=0.396)
+    material("ForestVelvet", map="velour", rough_map="pile", bump="nap", shine=0.21)
+    material("Quartz", "aadcec", 0.104, 0.23, alpha=0.56)
     material(wax, rough=0.31, map="beeswax")
     material("Wick", "231519")
     for name, c in [(leather, "c58b80"), ("Russet", "e0b295"), ("Oxide", "62848c")]:
@@ -133,18 +156,18 @@ def palette():
     material("Spines", map="spines")
     material(paper, map="vellum", rough=0.76)
     material("Codex", map="codex", rough=0.73)
-    material("Ribbon", "9c1638", 0.38)
-    material("Feather", "d8bd85", 0.65, map="vellum")
+    material("Ribbon", "981027", 0.64, shine=0.28)
+    material("Feather", "fff5e5", 0.65, map="vellum")
     material("CardFront", "ffffff", 0.53)
     material("CardBack", "ffffff", 0.68)
     material("CardGoldEdge", "c7a15a", 0.26, 0.88, bump="burnish")
 
 
-def reset():
+def reset(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
     random.seed(1519)
-    palette()
+    palette(name)
 
 
 def empty(name, p=O, parent=None):
@@ -180,6 +203,18 @@ class Mesh:
         return self.m @ V(p)
 
     def face(self, mat, points, uv=None):
+        if mat in ("PedestalWood", "PedestalMarble"):
+            band = 0.325 if mat == "PedestalWood" else 0.722
+            uv = [(0.067 + 0.80 * u, band + 4 * v) for u, v in uv]
+            mat = gold
+        elif mat == "Ember":
+            mat = gold
+            uv = [(0.5 + x * 5.3, 0.5 + z * 5.3) for x, y, z in points]
+        elif mat == gold and self.name.startswith("Scale_"):
+            uv = [(0.5, 0.1)] * len(points)
+        elif mat in ("Niello", "Lead", "Wick", "Quartz", gold, ebony):
+            # No bitmap, so weld UV seams on continuous polished surfaces.
+            uv = [(0, 0)] * len(points)
         if uv is None:
             e1 = V(points[1]) - V(points[0])
             e2 = V(points[-1]) - V(points[0])
@@ -305,7 +340,9 @@ class Mesh:
             v = tangent.cross(u)
             ref = u
             radius = r[i] if isinstance(r, (list, tuple)) else r
-            rows.append([p + radius * (u * cos(a) + v * sin(a)) for a in [j * tau / n for j in range(n)]])
+            rows.append(
+                [p + radius * (u * cos(a) + v * sin(a)) for a in [j * tau / n for j in range(n)]]
+            )
         self.loft(mat, rows, caps, swap=True)
 
     def art(self, mat, p, w, h, umin=0, umax=1):
@@ -320,6 +357,16 @@ class Mesh:
             ],
             [(umin, 0), (umax, 0), (umax, 1), (umin, 1)],
         )
+
+    def moulding(self, mat, p, width, height, profile):
+        """Mitred, open-backed rectangle. Pairs run outside to inside."""
+        x, y, z = p
+
+        def corners(inset, depth):
+            w, h = width / 2 - inset, height / 2 - inset
+            return [(x + s * w, y + t * h, z + depth) for s, t in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
+
+        self.loft(mat, [corners(*pair) for pair in profile], False)
 
     def frame(self, mat, p, w, h, d, k):
         x, y, z = p
@@ -372,33 +419,35 @@ def candle(b, p, h, label, n=18):
             n,
         )
         b.cyl(gold, (0, s * 0.13, 0), r * 1.65, s * 0.023, n)
-        b.turn(
-            wax,
-            (0, s, 0),
-            [
-                (0, r),
-                (0.39 * h, r),
-                (0.427 * h, r * 1.03),
-                (0.43 * h, 0.89 * r),
-                (0.416 * h, 0.58 * r),
-                (0.411 * h, 0.22 * r),
-            ],
-            n,
-        )
-        for i in range(8):
-            a = i * tau / 8
-            u, v = r * 0.96 * cos(a), r * 0.96 * sin(a)
-            b.tube(
-                wax,
-                [
-                    (u, h - 0.003, v),
-                    (u, h - r * 0.41, v),
-                    (u, h - r * (0.56 + 0.56 * (i % 4)), v),
-                    (u, h - r * (0.68 + 0.56 * (i % 4)), v),
-                ],
-                [r * 0.15, r * 0.173, r * 0.137, r * 0.04],
-                6,
-            )
+        # The rolled lip follows a different melt line on every candle.
+        rng = random.Random(label)
+        offset = rng.random() * tau
+        rows = []
+        for dy, radius, wobble in [
+            (0, 1, 0),
+            (0.36, 1, 0),
+            (0.415, 1.065, 1),
+            (0.425, 0.88, 1),
+            (0.411, 0.61, 0.42),
+            (0.405, 0.18, 0),
+        ]:
+            row = []
+            for j in range(n):
+                a = tau * j / n
+                ripple = 0.115 * sin(3 * a + offset) + 0.067 * cos(5 * a - offset)
+                rho = r * (radius + wobble * ripple * 0.16)
+                row.append((rho * cos(a), s + h * dy + wobble * r * ripple, -rho * sin(a)))
+            rows.append(row)
+        b.loft(wax, rows)
+        for i in range(6):
+            a = i * tau / 6 + rng.uniform(-0.26, 0.26)
+            length = r * rng.uniform(0.63, 2.46)
+            width = r * rng.uniform(0.09, 0.17)
+            path = []
+            for t in (0, 0.24, 0.74, 0.91, 1):
+                angle = a + 0.073 * sin(i + t * 4)
+                path.append((r * 0.97 * cos(angle), h - 0.015 * h - t * length, r * 0.97 * sin(angle)))
+            b.tube(wax, path, [width * k for k in (1.4, 0.96, 0.58, 1, 0.16)], 5, False)
         tip = (0.003, h + 0.012, 0)
         b.tube("Wick", [(0, h - 0.013, 0), (0.003, h + 0.007, 0), tip], 0.0019, 6)
         empty("Anchor_Flame_" + label, b.point(tip))
@@ -406,8 +455,27 @@ def candle(b, p, h, label, n=18):
 
 def gem(b, p, h, r):
     with b.space(T(p)):
-        b.turn("Quartz", O, [(0, 0.0001), (h * 0.69, r), (h * 0.77, r), (h, 0.0001)], 6)
-        b.ring(gold, (0, h * 0.725, 0), r, 0.002, 0.004, 6)
+        # Offset courses cut the girdle into alternating kite facets.
+        b.loft(
+            "Quartz",
+            [
+                [
+                    (r * w * cos(a), h * y, -r * w * sin(a))
+                    for j in range(8)
+                    for a in [(j + shift) * tau / 8]
+                ]
+                for y, w, shift in [
+                    (0, 0, 0),
+                    (0.37, 0.6, 0.5),
+                    (0.68, 1, 0),
+                    (0.765, 1, 0),
+                    (0.92, 0.52, 0.5),
+                    (1, 0, 0),
+                ]
+            ],
+            False,
+        )
+        b.ring(gold, (0, h * 0.725, 0), r, 0.002, 0.004, 8)
         b.cyl(brass, (0, h * 0.94, 0), r * 0.29, h * 0.08, 8)
 
 

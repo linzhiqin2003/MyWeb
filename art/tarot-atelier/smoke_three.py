@@ -20,7 +20,9 @@ def route(request):
         <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>""",
         )
     path = (ROOT / name).resolve()
-    if not path.is_relative_to(ROOT) or not path.is_file():
+    # A worktree may share its dependency directory with the main checkout.
+    roots = (ASSETS, (ROOT / "node_modules/three").resolve())
+    if not any(path.is_relative_to(base) for base in roots) or not path.is_file():
         return request.abort()
     request.fulfill(path=str(path), content_type=guess_type(name)[0] or "application/octet-stream")
 

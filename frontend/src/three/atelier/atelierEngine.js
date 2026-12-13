@@ -17,24 +17,50 @@ import { createAtelierCamera } from './atelierCamera.js'
 import { createCeremony, ORBIT_START, orbitPhase } from './ceremony.js'
 import { QualityGovernor } from './qualityGovernor.js'
 
-const backgrounds = [
-  [roomUrl, 0, 0, 0, 0], [armillaryUrl, -2.05, 0.98, -1.85, 0],
-  [cabinetUrl, 0, 0, -3.15, 0], [scaleUrl, 2.05, 0.98, -1.95, 0],
-  [lecternUrl, 2.18, 0, 0.25, -1.36],
-]
+const backgrounds = {
+  daily: [armillaryUrl, -2.05, 0.98, -1.85, 0],
+  codex: [cabinetUrl, 0, 0, -3.15, 0],
+  yesno: [scaleUrl, 2.05, 0.98, -1.95, 0],
+  journal: [lecternUrl, 2.18, 0, 0.25, -1.36],
+}
+
+// A deep link needs its backdrop and instrument before the curtain lifts.
+// Keep secondary failures independent and never load the same prop twice.
+export async function loadAtelier(station, { load, attach, prepare, start, stream }) {
+  const pending = Object.entries(backgrounds).filter(([key]) => key !== station)
+  async function place([url, x, y, z, yaw], streaming) {
+    const object = await load(url)
+    if (!object) return
+    object.position.set(x, y, z)
+    object.rotation.y = yaw
+    attach(object)
+    if (streaming) await stream(object)
+  }
+  const core = Promise.all([
+    load(tableUrl), load(cardUrl), load(masterUrl), place([roomUrl, 0, 0, 0, 0]),
+    Object.hasOwn(backgrounds, station) ? place(backgrounds[station]) : null,
+  ])
+  prepare()
+  const [table, model, character] = await core
+  if (!table || !(await start(table, model, character))) return
+  const results = await Promise.allSettled(pending.map(([, entry]) => place(entry, true)))
+  return results.every(result => result.status === 'fulfilled')
+}
+
 const targets = [
   ['ritual', 0, 0.77, 0, 1.95, 0.14, 1.81], ['daily', -2.05, 1.5, -1.85, 0.9, 1.1, 0.68],
   ['codex', 0, 1.72, -3.15, 2.23, 1.94, 0.55], ['yesno', 2.05, 1.4, -1.95, 0.84, 0.98, 0.5],
   ['journal', 2.18, 0.85, 0.25, 0.7, 0.86, 1.09], ['master', 0, 1.25, -1.46, 0.76, 0.98, 0.61],
 ]
 
-// Static tabletop only. Leave the censer, flame anchors and all animated
-// hierarchies in place; the wider story lens can see all three candles at once.
-function batchTable(table) {
-  table.updateMatrixWorld(true)
+// Bake static submeshes before placing the GLB root. Keep every authored
+// node addressable and leave the active drawer and its material slots live.
+export function batchStatic(root) {
+  root.updateMatrixWorld(true)
   const groups = new Map()
-  table.traverse(mesh => {
-    if (!mesh.isMesh || mesh.material.transparent) return
+  const drawer = root.getObjectByName('Cabinet_DrawerActive')
+  root.traverse(mesh => {
+    if (!mesh.isMesh || mesh.material.transparent || mesh === drawer || mesh.parent === drawer) return
     if (!groups.has(mesh.material)) groups.set(mesh.material, [])
     groups.get(mesh.material).push(mesh)
   })
@@ -46,8 +72,11 @@ function batchTable(table) {
     const batch = new T.Mesh(geometry, material)
     batch.castShadow = meshes[0].castShadow
     batch.receiveShadow = meshes[0].receiveShadow
-    table.add(batch)
-    for (const mesh of meshes) mesh.removeFromParent()
+    root.add(batch)
+    for (const mesh of meshes) {
+      mesh.visible = false
+      mesh.userData.batched = true
+    }
   }
 }
 
@@ -98,6 +127,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     box.updateMatrixWorld()
     return box
   })
+  let ready = false
   let environment, master, deck, station = initialStation, mobile = false, disposed = false
   let width = 0, height = 0, raf = 0, previous = 0, lost = false, greeting = 0
   let glance = 0, nodDelay = 0, reading = false, beatKind = '', daily = null, answer = null
@@ -232,7 +262,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     rail.keys.clear()
     previous = shuffleFrame = 0
     events.contextLost(lost)
-    if (!disposed && !lost && !document.hidden && deck) raf = requestAnimationFrame(tick)
+    if (!disposed && !lost && !document.hidden && ready) raf = requestAnimationFrame(tick)
   }
 
   function brassTick() {
@@ -434,6 +464,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   async function load(url) {
     const { scene: object } = await loader.loadAsync(url)
     if (disposed) { release([object]); return }
+    if (url === tableUrl || url === cabinetUrl || url === lecternUrl) batchStatic(object)
     loaded.add(object)
     stats.loadedAssets = loaded.size
     object.userData.intensity = url === masterUrl ? 0.18 : url === roomUrl ? 0.09 : 0.28
@@ -445,15 +476,15 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     scene.add(object)
     stations.attach(object)
   }
-  async function init() {
-    const core = Promise.all([tableUrl, cardUrl, masterUrl].map(load))
-    makeEnvironment()
-    const [table, model, character] = await core
+  async function start(table, model, character) {
     if (disposed) return
-    batchTable(table)
     add(table)
     add(character)
     master = createTarotMaster(character)
+    if (station === 'codex') {
+      master.stepAside(true)
+      master.tick(0, 0, 0, true)
+    }
     deck = createCardDeck({
       scene, model, audio, ceremony, cue: cardCue, maxAniso: renderer.capabilities.getMaxAnisotropy(),
       upload: texture => { if (!disposed && !lost) renderer.initTexture(texture) },
@@ -466,7 +497,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     // ANGLE can defer this work until the first draw, even after compileAsync.
     const hidden = []
     scene.traverse(obj => {
-      if (!obj.visible && (obj.isMesh || obj.isLine || obj.isPoints)) {
+      if (!obj.visible && !obj.userData.batched && (obj.isMesh || obj.isLine || obj.isPoints)) {
         hidden.push(obj)
         obj.visible = true
       }
@@ -477,26 +508,30 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     renderer.render(scene, camera)
     renderer.setScissorTest(false)
     for (const obj of hidden) obj.visible = false
+    ready = true
     events.ready()
-    visibility()
-    const results = await Promise.allSettled(backgrounds.map(async ([url, x, y, z, yaw]) => {
-      const object = await load(url)
-      if (disposed) return
-      object.position.set(x, y, z)
-      object.rotation.y = yaw
-      add(object)
-      // The shifted story frustum reveals props culled in the original table shot.
-      // Prepare their programs and texture uploads while the station streams in.
-      object.traverse(mesh => {
-        const mat = mesh.material
-        if (mat?.map) renderer.initTexture(mat.map)
-        if (mat?.normalMap) renderer.initTexture(mat.normalMap)
-      })
-      if (!lost) await renderer.compileAsync(object, camera, scene)
-    }))
-    if (disposed) return
+    // enter() synchronously selects the first card. Paint the full frame
+    // in this task so Vue never exposes just the scissored warm-up pixel.
+    if (!disposed && !lost) {
+      deck.tick(0, reduced.matches)
+      renderer.render(scene, camera)
+    }
+    if (!disposed) visibility()
+    return !disposed
+  }
+  async function stream(object) {
     refreshShadows()
-    events.streamed(results.every(result => result.status === 'fulfilled'))
+    if (lost) return
+    object.traverse(mesh => {
+      const mat = mesh.material
+      if (mat?.map) renderer.initTexture(mat.map)
+      if (mat?.normalMap) renderer.initTexture(mat.normalMap)
+    })
+    await renderer.compileAsync(object, camera, scene)
+  }
+  async function init() {
+    const ok = await loadAtelier(initialStation, { load, attach: add, prepare: makeEnvironment, start, stream })
+    if (!disposed) events.streamed(ok)
   }
   function dispose() {
     if (disposed) return

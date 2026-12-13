@@ -331,3 +331,16 @@ test('portrait overview resting fan and station GLB corners clear measured botto
   }
   t.diagnostic('station edges ' + minSide.toFixed(2) + 'px, bottom ' + minBottom.toFixed(2) + 'px')
 })
+
+test('codex binds visible parchment to both maps until the requested face arrives', async t => {
+  const { deck, view, visible, render } = await fixture(t)
+  view('codex', 1280, 800)
+  deck.setCodexCard(cards[0])
+  render(60)
+  const [face, back] = visible()[0].material
+  assert.equal(face.map, face.emissiveMap)
+  assert.notEqual(face.map, back.map)
+  assert.ok(face.map.image.width > 0 && face.map.image.height > 0)
+  assert.equal(face.map.image, back.map.image)
+  assert.ok(face.map.version > 0)
+})

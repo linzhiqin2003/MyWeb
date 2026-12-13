@@ -1,5 +1,6 @@
 import math
 from math import cos, pi, radians, sin, sqrt, tau
+from zodiac import engrave
 from craft import (
     Mesh,
     O,
@@ -60,7 +61,28 @@ def armillary():
         ],
         36,
     )
-    b.cyl(gold, (0, 0.021, 0), 0.201, 0.004, 40)
+    b.turn(gold, O, [(0.02, 0.207), (0.024, 0.204), (0.025, 0.192)], 40, False)
+    b.turn(
+        brass,
+        O,
+        [
+            (0.042, 0.167),
+            (0.048, 0.159),
+            (0.049, 0.145),
+            (0.055, 0.139),
+            (0.056, 0.109),
+            (0.068, 0.094),
+            (0.081, 0.074),
+            (0.088, 0.078),
+            (0.092, 0.064),
+        ],
+        40,
+        False,
+    )
+    for i in range(24):
+        with b.space(Y(i * tau / 24) @ T((0.125, 0.057, 0)) @ X(-pi / 2)):
+            b.star(gold, O, 0.014 if i % 3 == 0 else 0.008, 4, 0.33, 0.0025)
+    b.turn(gold, O, [(0.09, 0.079), (0.096, 0.075), (0.096, 0.055)], 36, False)
     p = (0, 0.56, 0)
     arc = [
         (0.446 * cos(a), 0.56 + 0.446 * sin(a), 0)
@@ -93,23 +115,32 @@ def armillary():
                         ]
                         b.face("Niello", f if side > 0 else f[::-1])
             for s in [-1, 1]:
-                b.ring(gold, (0, s * w * 0.44 - 0.0015, 0), r + 0.0065, 0.0028, 0.003, 64)
-            for i in range(80):
-                with b.space(Y(i * tau / 80)):
-                    h = w * (0.62 if i % 5 == 0 else 0.27)
-                    x = r + 0.00655
-                    b.face(
-                        "Niello",
-                        [
-                            (x, -h / 2, 0.0019),
-                            (x, -h / 2, -0.0019),
-                            (x, h / 2, -0.0019),
-                            (x, h / 2, 0.0019),
-                        ],
-                    )
-                    if i % 5 == 0:
-                        with b.space(T((x, 0, -r * 0.034)) @ Y(pi / 2)):
-                            b.star(gold, O, 0.007, 4, 0.26, 0.0014)
+                # Only the exposed half of the rolled rim is needed.
+                y = s * w * 0.44
+                b.turn(
+                    gold,
+                    O,
+                    [
+                        (y - 0.002, r + 0.006),
+                        (y - 0.001, r + 0.008),
+                        (y + 0.001, r + 0.008),
+                        (y + 0.002, r + 0.006),
+                    ],
+                    64,
+                    False,
+                )
+            for i in range(120):
+                with b.space(Y(i * tau / 120)):
+                    x = r + 0.0068
+                    h = w * (0.31 if i % 5 == 0 else 0.17)
+                    if i % 10 == 0:
+                        with b.space(T((x, 0, 0)) @ Y(pi / 2)):
+                            engrave(b, i // 10, "Niello", w * 0.34, 0.0007, 0.107)
+                    elif i % 10 not in (1, 9):
+                        for side in (-1, 1):
+                            y = w * 0.39 * side
+                            pts = [(x, y, 0.0016), (x, y - h * side, 0), (x, y, -0.0016)]
+                            b.face("Niello", pts if side == 1 else pts[::-1])
         b.finish()
     b = Mesh("Armillary_Core", p)
     b.ball(brass, p, 0.075, 24, 14)
@@ -136,15 +167,15 @@ def armillary():
 def chain(b, p, q, count):
     a = V(p)
     v = V(q) - a
-    b.tube(brass, [a, V(q)], 0.0016, 5)
-    # Alternating elongated links, with a continuous fine chain at distance.
+    # Alternating closed oval links. Their major axes overlap by one wire
+    # diameter, so daylight shows through each link instead of a solid core.
     u = v.normalized().cross(V((0, 0, 1))).normalized()
     w = v.normalized().cross(u)
     for i in range(count):
         m = a + v * ((i + 0.5) / count)
-        t = (u if i % 2 else w) * 0.0037
-        for s in (-1, 1):
-            b.tube(gold, [m - v * 0.51 / count, m + t * s, m + v * 0.51 / count], 0.00088, 3, False)
+        t = (u if i % 2 else w) * 0.0046
+        path = [m + t * sin(j * tau / 8) + v * (0.609 * cos(j * tau / 8) / count) for j in range(9)]
+        b.tube(brass if i % 2 == 0 else gold, path, 0.00123, 3, False)
 
 
 def scale():
@@ -186,6 +217,23 @@ def scale():
     )
     for y, r in [(0.024, 0.13), (0.096, 0.046), (0.166, 0.023), (0.522, 0.02), (0.667, 0.031)]:
         b.cyl(gold, (0, y, -0.05), r, 0.004, 24)
+    # The two inlays share the existing scale atlas and the standard pivot.
+    for kind, profile in [
+        (
+            "PedestalWood",
+            [(0, 0.152), (0.006, 0.165), (0.012, 0.168), (0.021, 0.165), (0.028, 0.151), (0.029, 0.136)],
+        ),
+        (
+            "PedestalMarble",
+            [(0.029, 0.145), (0.033, 0.148), (0.045, 0.143), (0.049, 0.136), (0.05, 0.115)],
+        ),
+    ]:
+        b.turn(kind, (0, 0, -0.05), profile, 36, False)
+    b.turn(brass, (0, 0, -0.05), [(0.05, 0.116), (0.053, 0.091), (0.053, 0.067)], 36, False)
+    b.turn(gold, (0, 0, -0.05), [(0.028, 0.154), (0.032, 0.153), (0.034, 0.146)], 36, False)
+    for i in range(24):
+        with b.space(T((0, 0, -0.05)) @ Y(tau * i / 24) @ T((0.166, 0.016, 0)) @ Y(pi / 2)):
+            b.star(gold, O, 0.008, 4, 0.45, 0.002)
     for i in range(10):
         with b.space(T((0, 0, -0.05)) @ Y(tau * i / 10)):
             b.tube(gold, [(0.017, 0.168, 0), (0.013, 0.519, 0)], 0.002, 6)
@@ -221,11 +269,12 @@ def scale():
         dish(b, (x, 0.32, 0), 0.103, 28)
         for i in range(3):
             a = i * tau / 3 + 0.4
-            chain(b, (x, 0.609, 0), (x + 0.098 * cos(a), 0.345, 0.098 * sin(a)), 20)
+            chain(b, (x, 0.609, 0), (x + 0.098 * cos(a), 0.345, 0.098 * sin(a)), 16)
+            b.ball(gold, (x + 0.098 * cos(a), 0.346, 0.098 * sin(a)), 0.0055, 6, 3)
         b.ball(gold, (x, 0.607, 0), 0.007, 8, 5)
         b.finish(beam)
     b = Mesh("Scale_Pendulum", (0, 0.59, 0))
-    chain(b, (0, 0.59, 0), (0, 0.442, 0), 14)
+    chain(b, (0, 0.59, 0), (0, 0.442, 0), 9)
     gem(b, (0, 0.28, 0), 0.164, 0.042)
     b.ball(gold, (0, 0.59, 0), 0.009, 10, 6)
     b.finish(angle=26)
@@ -292,49 +341,46 @@ def lectern():
     )
     candle(b, (-0.484, 0.976, -0.036), 0.25, "Lectern")
     b.tube(brass, [(0.39, 0.813, 0.126), (0.456, 0.82, 0.126), (0.47, 0.85, 0.126)], 0.012, 10)
+    # Octagonal ink pot, gilt ferrule and a feather curved back over the
+    # right-hand margin. Keep the tip clear of the journal's overlay.
+    ink = (0.47, 0.85, 0.126)
+    b.turn(brass, ink, [(0, 0.041), (0.009, 0.053), (0.016, 0.053), (0.017, 0.045)], 8)
+    b.turn(ebony, ink, [(0.013, 0.047), (0.039, 0.052), (0.065, 0.038), (0.07, 0.029)], 8)
     b.turn(
         brass,
-        (0.47, 0.85, 0.126),
-        [
-            (0, 0.046),
-            (0.018, 0.051),
-            (0.043, 0.047),
-            (0.064, 0.028),
-            (0.07, 0.029),
-            (0.075, 0.035),
-            (0.08, 0.033),
-            (0.08, 0.022),
-            (0.065, 0.02),
-        ],
-        16,
+        ink,
+        [(0.063, 0.042), (0.071, 0.032), (0.079, 0.035), (0.084, 0.031), (0.084, 0.021), (0.074, 0.021)],
+        8,
         False,
     )
-    b.cyl(ebony, (0.47, 0.917, 0.126), 0.022, 0.002, 16)
-    with b.space(T((0.47, 0.919, 0.126)) @ Z(-0.44)):
-        b.cyl(gold, O, 0.0028, 0.263, 7)
-        for i in range(20):
-            u = i / 20
-            y = 0.07 + u * 0.182
-            w = 0.024 * sin(pi * (u + 0.03)) ** 0.66
-            for s in (-1, 1):
-                f = w * s * (1.05 if s == 1 else 0.85)
-                cut = 1 if (i + int(s)) % 7 else 0.58
-                b.face(
-                    "Feather",
-                    [
-                        (0, y, 0),
-                        (f * cut, y + 0.021, 0.006),
-                        (f * 0.93, y + 0.032, 0.007),
-                        (0, y + 0.011, 0),
-                    ],
-                )
-                b.tube(
-                    paper,
-                    [(0, y, 0.001), (f * cut * 0.87, y + 0.022, 0.007)],
-                    [0.0006, 0.00021],
-                    3,
-                    False,
-                )
+    b.cyl(ebony, (0.47, 0.924, 0.126), 0.022, 0.002, 12)
+    for i in range(8):
+        with b.space(T(ink) @ Y(i * tau / 8) @ T((0.05, 0.04, 0)) @ Y(pi / 2)):
+            b.star(gold, O, 0.016, 4, 0.42, 0.003)
+    with b.space(T((0.47, 0.925, 0.126)) @ Z(0.37) @ X(-0.44)):
+
+        def shaft(u):
+            return (0.021 * sin(pi * u), 0.061 + 0.234 * u, -0.025 * u * u)
+
+        b.tube(
+            gold,
+            [O] + [shaft(j / 8) for j in range(9)],
+            [0.0032, 0.0032, 0.003, 0.0028, 0.0026, 0.0025, 0.0023, 0.002, 0.0015, 0.0008],
+            6,
+        )
+        for i in range(25):
+            u = i / 25
+            width = 0.031 * sin(pi * (u + 0.016)) ** 0.66
+            for side in (-1, 1):
+                cut = 0.64 if (i + side * 3) % 8 == 0 else 1
+
+                def vane(v, scale):
+                    x, h, z = shaft(v)
+                    f = side * scale * width * (1.17 if side == 1 else 0.82)
+                    return (x + f, h + abs(f) * 0.93, z + abs(f) * 0.35)
+
+                b.face("Feather", [shaft(u), vane(u, cut), vane(u + 0.04, 0.92), shaft(u + 0.04)])
+                b.tube(paper, [shaft(u), vane(u, 0.86 * cut)], [0.00084, 0.00027], 3, False)
     b.finish()
     b = Mesh("Journal_Book", pose @ V((0, 0, 0)))
     with b.space(pose):
@@ -372,7 +418,10 @@ def lectern():
                 t = abs(2 * u - 1)
                 return (
                     (u - 0.5) * 0.644,
-                    0.066 + 0.037 * sin(pi * t**0.64) - 0.015 * math.exp(-t * 40),
+                    0.066
+                    + 0.046 * sin(pi * t**0.62)
+                    - 0.016 * math.exp(-t * 40)
+                    + 0.003 * sin(t * 15 + z * 4),
                     z,
                 )
 
@@ -386,14 +435,38 @@ def lectern():
                 b.face(paper, face if l[2] > 0 else face[::-1])
         for i in (-1, 1):
             b.box(paper, (i * 0.317, 0.047, 0.008), (0.01, 0.038, 0.419))
+        # Cambered silk catches the key on its folded selvage. Gold is
+        # confined to the edges so the crimson pile stays dark in the fold.
         ribbon = [
-            (0, 0.059, 0.165),
-            (0.003, 0.058, 0.218),
-            (0.009, 0.048, 0.249),
+            (0, 0.083, 0.096),
+            (0.001, 0.086, 0.185),
+            (0.003, 0.086, 0.218),
+            (0.009, 0.052, 0.249),
             (0.012, 0.045, 0.287),
             (0.017, -0.022, 0.307),
-            (0.027, -0.107, 0.306),
+            (0.026, -0.068, 0.315),
+            (0.032, -0.107, 0.304),
         ]
-        for (x, y, z), (u, v, w) in zip(ribbon, ribbon[1:]):
-            b.face("Ribbon", [(x - 0.011, y, z), (x + 0.011, y, z), (u + 0.011, v, w), (u - 0.011, v, w)])
+        for i in range(len(ribbon) - 1):
+
+            def edge(p, t):
+                x, y, z = p
+                return (x + t * 0.0125, y + 0.0016 * (1 - t * t), z + 0.002 * (1 - t * t))
+
+            for left, right, mat in [
+                (-1, -0.88, gold),
+                (-0.88, 0, "Ribbon"),
+                (0, 0.88, "Ribbon"),
+                (0.88, 1, gold),
+            ]:
+                b.face(
+                    mat,
+                    [
+                        edge(ribbon[i], left),
+                        edge(ribbon[i + 1], left),
+                        edge(ribbon[i + 1], right),
+                        edge(ribbon[i], right),
+                    ],
+                )
+        b.star(gold, (0.029, -0.087, 0.318), 0.009, 4, 0.35, 0.0015)
     b.finish()

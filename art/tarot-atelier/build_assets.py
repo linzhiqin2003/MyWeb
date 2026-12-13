@@ -40,7 +40,7 @@ ASSETS = {
 
 
 def export(name, fn):
-    reset()
+    reset(name)
     fn()
     bpy.context.view_layer.update()
     expected = {
@@ -76,6 +76,7 @@ def export(name, fn):
         export_cameras=False,
         export_lights=False,
         export_image_format="AUTO",
+        export_extras=name == "atelier-room",
         export_texcoords=True,
         export_normals=True,
         export_draco_mesh_compression_enable=False,

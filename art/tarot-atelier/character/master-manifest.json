@@ -3,8 +3,8 @@
   "units": "m",
   "up": "+Y",
   "forward": "+Z",
-  "triangles": 14942,
-  "bytes": 633152,
+  "triangles": 14976,
+  "bytes": 644052,
   "boundingBox": {
     "min": [
       -0.388389,
@@ -219,7 +219,7 @@
         1.17,
         0.0
       ],
-      "triangles": 4340
+      "triangles": 4596
     },
     "Master_Torso": {
       "parent": "Master_BodyRoot",
@@ -233,7 +233,7 @@
         0.58,
         0.0
       ],
-      "triangles": 4248
+      "triangles": 4146
     },
     "Master_BodyRoot": {
       "parent": null,
@@ -260,7 +260,7 @@
         0.0,
         0.0
       ],
-      "triangles": 2700
+      "triangles": 2580
     }
   },
   "expressions": {

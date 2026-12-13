@@ -5,11 +5,16 @@ Run `./run.sh` here with Blender 5.2.3 LTS installed at `/opt/homebrew/bin/blend
 The external Python needs NumPy and Pillow. Set `ATELIER_PYTHON` to select it. The original bake used Python 3.14, NumPy 2.4.2, Pillow 12.1.1, Baskerville and Apple Chancery on macOS. A fallback font can change the engraving layout. For the same plate artwork on a different machine, keep the supplied textures and use `--reuse-maps`.
 
 ```sh
+./run.sh --no-render
+blender -b --factory-startup --python-exit-code 1 -P character/build_tarot_master.py -- --check
+python3 verify.py
 ./run.sh --reuse-maps --no-render
 ./run.sh --preview-only --draft hero-desktop
 ./run.sh --preview-only
 python3 smoke_three.py
 ```
+
+The character has its own builder and manifest. Run both builders after a clean checkout. Use `--reuse-maps` only after generating the current maps locally. Running `python3 verify.py` reads the published files without touching them. It compares both manifests with the eight binaries and checks the combined decimal byte and triangle limits, then prints the sum of the individual gzip sizes.
 
 The optional browser test uses Python Playwright, Chrome or Playwright Chromium, and the project's installed Three.js package. It serves files to an isolated headless browser using request interception. It checks loading, image decoding, world bounds, nodes, motion, triangle counts and WebGL rendering. No application server or geometry decoder is needed.
 
@@ -21,7 +26,7 @@ The optional browser test uses Python Playwright, Chrome or Playwright Chromium,
 - Place a card instance at `sockets.cardCenter` for a 0.6 mm clearance above the brass. Assign site artwork by material name. Set an externally loaded image texture's `flipY = false` and `colorSpace = THREE.SRGBColorSpace`. Clone the front material per distinct card. Roll around local Z by π to show the back with the north edge still pointing toward −Z.
 - Use `getObjectByName` on the loaded scene. GLTFLoader groups the material primitives under the named node when a mesh has several materials. Rotate that node around its calibrated pivot.
 - Set `Scale_Beam.rotation.z` to the tilt and both pan nodes' local `rotation.z` to its negative. The pendulum has an independent fulcrum. Each armillary part rotates about the same center. Drive `Cabinet_DrawerActive.position.z` from 0.174 to 0.349 for a 175 mm stroke.
-- The seven `Anchor_Flame_*` empties locate wick tips. The preview creates lights, flames and a trace of participating media after import. Those effects are independent of the game meshes.
+- The seven `Anchor_Flame_*` empties locate wick tips. The `Observatory` node holds 16 lamp glass centers as flat XYZ triples in `extras.lampCenters`. The runtime shares one glow batch across both sets. The preview creates lights, flames and a trace of participating media after import. Those effects are independent of the game meshes.
 
 ## Proofs
 

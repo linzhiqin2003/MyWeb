@@ -41,7 +41,7 @@ def floor(b):
                     [((a - x) / 1.78, v + (c - z) * 0.75) for a, y, c in p],
                 )
     for r, w in [(2.08, 0.01), (2.15, 0.022), (2.186, 0.007)]:
-        b.ring(brass, (0, 0, 0), r, w, 0.0015, 112)
+        b.turn(brass, O, [(0.0015, r + w / 2), (0.0015, r - w / 2)], 112, False)
     for i in range(32):
         with b.space(Y(i * tau / 32)):
             for s in (-1, 1):
@@ -134,8 +134,14 @@ def lancet(b, c, w, west):
         b.box(stone, (0, 0.521, 0.19), (w * 2 + 0.251, 1.042, 0.38))
         b.box(stone, (0, 1.044, 0.241), (w * 2 + 0.302, 0.054, 0.516), 0.008)
         for s in (-1, 1):
-            b.frame(stone, (s * 0.52 * w, 0.575, 0.394), w * 0.877, 0.767, 0.028, 0.038)
-            b.frame("Niello", (s * 0.52 * w, 0.575, 0.411), w * 0.807, 0.709, 0.006, 0.006)
+            b.moulding(
+                stone,
+                (s * 0.52 * w, 0.575, 0.38),
+                w * 0.877,
+                0.767,
+                [(0, 0), (0.012, 0.026), (0.027, 0.026), (0.038, 0)],
+            )
+            b.moulding("Niello", (s * 0.52 * w, 0.575, 0.381), w * 0.807, 0.709, [(0, 0), (0.006, 0)])
         for k in range(16):
             a, d = path[k * 2], path[k * 2 + 2]
 
@@ -157,6 +163,7 @@ def lancet(b, c, w, west):
             b.box("Lead", (i * w, 1.995, face), (0.042, 1.56, 0.049), 0.004)
         for h in [1.245, 1.893, 2.538]:
             b.box("Lead", (0, h, face), (2 * w, 0.041, 0.051), 0.004)
+        b.box("Lead", (0, 2.74, face), (2 * w, 0.026, 0.034))
         for j in [-1, 0, 1]:
             b.tube(
                 "Lead",
@@ -185,6 +192,7 @@ def lancet(b, c, w, west):
             )
         with b.space(T((0, 3.48, face)) @ X(pi / 2)):
             b.ring("Lead", (0, -0.02, 0), 0.194, 0.037, 0.04, 28)
+        leaded_glass(b, w, face)
         if west:
             for j, l in enumerate([1.11, 1.94, 0.9, 0.743]):
                 ivy(b, (-w - 0.1 + 0.074 * j, 3.157 + 0.05 * j, face + 0.151 + 0.029 * j), l, 0.066, 14)
@@ -206,11 +214,205 @@ def pedestal(b, x, z, w):
             b.box(stone, (0, y + h / 2, 0), (k * w, h, k * w), min(h * 0.25, 0.012))
         for j in range(4):
             with b.space(Y(j * pi / 2)):
-                b.frame(stone, (0, 0.486, 0.393 * w), 0.573 * w, 0.49, 0.018, 0.027)
-                b.frame("Niello", (0, 0.486, 0.402 * w), 0.59 * w, 0.5, 0.002, 0.003)
+                b.moulding(
+                    stone,
+                    (0, 0.486, 0.39 * w),
+                    0.573 * w,
+                    0.49,
+                    [(0, 0), (0.008, 0.014), (0.022, 0.014), (0.027, 0)],
+                )
+                b.moulding("Niello", (0, 0.486, 0.391 * w), 0.59 * w, 0.5, [(0, 0), (0.004, 0)])
                 b.star(brass, (0, 0.493, 0.391 * w), 0.087, 8, 0.25, 0.012)
                 for s in [-1, 1]:
                     b.cyl(stone, (s * w * 0.336, 0.191, 0.376 * w), 0.023, 0.58, 8)
+
+
+def leaded_glass(b, w, face):
+    # Diagonal cames terminate exactly on the jambs, leaving the tracery open.
+    for side in (-1, 1):
+        for k in range(-9, 10):
+            centre = 1.99 + k * 0.448
+            a = max(-w, (1.24 - centre) / 1.56)
+            c = min(w, (2.742 - centre) / 1.56)
+            if a >= c:
+                continue
+            pts = [
+                (side * x, centre + 1.56 * x + dy, face - 0.014)
+                for x, dy in [(a, -0.0042), (c, -0.0042), (c, 0.0042), (a, 0.0042)]
+            ]
+            b.face("Lead", pts if side > 0 else pts[::-1])
+    for i in (-1, 1):
+        for y in (1.893, 2.538):
+            b.star(brass, (i * w * 0.34, y, face + 0.026), 0.051, 4, 0.39, 0.012)
+    for i in range(6):
+        with b.space(T((0, 3.48, face)) @ Z(i * pi / 3)):
+            b.tube(
+                "Lead",
+                [
+                    (x, y, 0)
+                    for x, y in [
+                        (0, 0),
+                        (0.046, 0.09),
+                        (0.039, 0.145),
+                        (0, 0.186),
+                        (-0.039, 0.145),
+                        (-0.046, 0.09),
+                        (0, 0),
+                    ]
+                ],
+                0.009,
+                4,
+                False,
+            )
+
+
+def pilaster(b):
+    # A reeded shaft, with each flute cut into the profile instead of overlaid.
+    with b.space(T((A - 0.162, 0, 0.159))):
+
+        def section(y, r):
+            return [
+                (r * v * cos(a), y, -r * v * sin(a))
+                for i in range(12)
+                for j, v in enumerate((1, 0.89, 1))
+                for a in [(i + j * 0.39) * tau / 12]
+            ]
+
+        b.loft(stone, [section(0.18, 0.139), section(3.72, 0.122)], False)
+        b.turn(
+            stone,
+            O,
+            [(0, 0.184), (0.164, 0.184), (0.19, 0.157), (0.25, 0.15), (0.276, 0.139)],
+            12,
+            False,
+        )
+        b.turn(stone, O, [(1.08, 0.14), (1.104, 0.166), (1.153, 0.166), (1.19, 0.137)], 12, False)
+        b.turn(
+            stone,
+            O,
+            [
+                (3.67, 0.124),
+                (3.70, 0.157),
+                (3.75, 0.145),
+                (3.87, 0.192),
+                (3.9, 0.214),
+                (3.947, 0.214),
+                (3.97, 0.239),
+                (4.06, 0.239),
+            ],
+            12,
+            False,
+        )
+        for i in range(10):
+            with b.space(Y(i * tau / 10)):
+                b.loft(
+                    stone,
+                    [
+                        [(-w, y, z), (0, y, z + d), (w, y, z)]
+                        for w, y, z, d in [
+                            (0.008, 3.71, 0.143, 0.009),
+                            (0.046, 3.815, 0.17, 0.043),
+                            (0.032, 3.866, 0.208, 0.024),
+                            (0.004, 3.89, 0.196, 0.01),
+                        ]
+                    ],
+                    False,
+                    False,
+                )
+
+
+def lantern(b, glass, p, wall=False):
+    center = b.point(p)
+    with b.space(T(p)):
+        if wall:
+            with b.space(T((0, -0.11, -0.26)) @ X(pi / 2)):
+                b.turn("Lead", O, [(0, 0.097), (0.032, 0.118), (0.046, 0.076)], 8)
+            b.tube(
+                "Lead",
+                [(0, -0.11, -0.24), (0, -0.21, -0.17), (0, -0.23, -0.046), (0, -0.155, 0)],
+                0.021,
+                6,
+            )
+        for s in (-1, 1):
+            with b.space(X(0 if s == 1 else pi)):
+                b.turn(
+                    "Lead", O, [(0.094, 0.093), (0.113, 0.101), (0.132, 0.066), (0.168, 0.017)], 6, False
+                )
+                b.turn(brass, O, [(0.11, 0.102), (0.12, 0.098)], 6, False)
+        with glass.space(b.m):
+            for j in range(6):
+                with glass.space(Y(j * tau / 6)):
+                    glass.face(
+                        "Night",
+                        [
+                            (0.074 * cos(t), y, -0.074 * sin(t))
+                            for t, y in [(0, -0.1), (pi / 3, -0.1), (pi / 3, 0.1), (0, 0.1)]
+                        ],
+                        [(0.02, 0.015)] * 4,
+                    )
+        for j in range(6):
+            with b.space(Y(j * tau / 6)):
+                b.turn("Lead", (0.075, -0.10, 0), [(0, 0.009), (0.2, 0.009)], 3, False)
+    return center
+
+
+def joinery(b, glass):
+    # Export positions on the existing room node. The renderer can reuse its
+    # glow instances without adding light nodes or candle animation sockets.
+    lamps = []
+    for j in range(8):
+        with b.space(Y(j * pi / 4) @ T((0, 0, -R))):
+            for t in (0.24, 0.51, 0.76):
+                z = R * 0.853 * t
+                y = 4.15 + 0.242 * sin(t * pi * 0.74)
+                b.box(wood, (0, y, z), (2 * A * (1 - 0.853 * t), 0.13, 0.095))
+                b.box(brass, (0, y - 0.066, z), (2 * A * (1 - 0.853 * t), 0.006, 0.016))
+            b.box(dark, (0, 3.899, 0.084), (2 * A, 0.164, 0.166))
+            b.box(wood2, (0, 3.8, 0.11), (2 * A, 0.056, 0.22), 0.011)
+            b.box(brass, (0, 3.842, 0.091), (2 * A, 0.012, 0.184))
+            if j in (0, 2, 4, 6):
+                for side in (-1, 1):
+                    lamps.extend(lantern(b, glass, (side * 1.285, 2.433, 0.289), True))
+        with b.space(T((0, 3.144, -1.33)) @ Y(j * pi / 4)):
+            if j == 0:
+                b.cyl("Lead", (0, 0.65, 0), 0.022, 0.59, 8)
+            if j % 2 == 0:
+                b.tube("Lead", [(0, 0.65, 0), (0.49, -0.12, 0)], 0.013, 5)
+            b.tube(
+                "Lead",
+                [(0.48, -0.121, 0), (0.548, -0.178, 0), (0.619, -0.196, 0), (0.671, -0.151, 0)],
+                0.018,
+                5,
+            )
+            lamps.extend(lantern(b, glass, (0.671, 0, 0)))
+    b.ring("Lead", (0, 2.979, -1.33), 0.49, 0.05, 0.094, 32)
+    b.ring(brass, (0, 2.992, -1.33), 0.515, 0.006, 0.012, 32)
+    return lamps
+
+
+def forest(b):
+    # Independent near silhouettes move against the painted ridges when walking.
+    rng = random.Random(1602)
+    for side in (-1, 1):
+        with b.space(Y(side * pi / 4) @ T((0, 0, -4.47))):
+            for j in range(17):
+                x = (j - 8) * 0.173 + rng.uniform(-0.07, 0.07)
+                h = rng.uniform(0.31, 0.8) + 0.265 * abs(x)
+                # Unequal boughs break the skyline, with a continuous trunk
+                # well below sill height even from the near station cameras.
+                for k in range(12):
+                    c = 0.89 + h * (1 - 0.076 * k)
+                    w = h * (0.021 + 0.013 * k)
+                    for sign in (-1, 1):
+                        dx = sign * w * rng.uniform(0.77, 1.26)
+                        dy = (0.082 + rng.uniform(0.014, 0.106)) * h
+                        pts = [
+                            (x, c - 0.22 * h, 0),
+                            (x + dx, c - dy, 0),
+                            (x + dx * 0.58, c - dy * 0.39, 0),
+                            (x, c, 0),
+                        ]
+                        b.face("Night", pts if sign > 0 else pts[::-1], [(0.078, 0.015)] * 4)
 
 
 def room():
@@ -243,22 +445,32 @@ def room():
                 (4.072, 0.186, 0.101, stone),
                 (4.159, 0.237, 0.08, stone),
             ]:
-                b.box(mat, (0, y, d / 2), (2 * A, h, d), 0.008)
+                # Continuous cornice behind the pilasters: no end caps inside the wall.
+                profile = [
+                    (0, -h / 2),
+                    (d - 0.008, -h / 2),
+                    (d, -h / 2 + 0.006),
+                    (d, h / 2 - 0.006),
+                    (d - 0.008, h / 2),
+                    (0, h / 2),
+                ]
+                if h < 0.02:
+                    profile = [(d, -h / 2), (d, h / 2)]
+                for (z0, a), (z1, c) in zip(profile, profile[1:]):
+                    b.face(mat, [(-A, y + a, z0), (A, y + a, z0), (A, y + c, z1), (-A, y + c, z1)])
             for k in range(5):
                 x = (k - 2) * 0.58
                 b.box(wood, (x, 0.582, 0.078), (0.506, 0.744, 0.042), 0.009)
-                b.frame(wood2, (x, 0.582, 0.102), 0.448, 0.672, 0.016, 0.016)
+                b.moulding(
+                    wood2,
+                    (x, 0.582, 0.098),
+                    0.5,
+                    0.739,
+                    [(0, 0), (0.015, 0.032), (0.038, 0.034), (0.049, 0.013), (0.06, 0.012), (0.071, 0)],
+                )
+                b.moulding(brass, (x, 0.582, 0.098), 0.427, 0.666, [(0, 0.035), (0.004, 0.029)])
             b.box(stone, (A - 0.085, 2.077, 0.085), (0.212, 4.154, 0.211), 0.014)
-            b.cyl(stone, (A - 0.162, 0.179, 0.159), 0.128, 3.659, 14)
-            for y, r, h in [
-                (0, 0.182, 0.165),
-                (0.165, 0.156, 0.092),
-                (1.097, 0.155, 0.082),
-                (3.742, 0.144, 0.078),
-                (3.82, 0.178, 0.116),
-                (3.936, 0.204, 0.122),
-            ]:
-                b.cyl(stone, (A - 0.162, y, 0.159), r, h, 14)
+            pilaster(b)
             for k in range(8):
                 # The vault is closed with inward (downward) faces.
                 def vault(t, s):
@@ -273,7 +485,8 @@ def room():
             b.tube(wood2, [vault(k / 12, 1) for k in range(13)], 0.086, 9)
     b.ring(brass, (0, 4.312, 0), 0.58, 0.113, 0.112, 64)
     b.ring(gold, (0, 4.305, 0), 0.57, 0.071, 0.018, 64)
-    b.cyl("Night", (0, 4.399, 0), 0.542, 0.011, 48)
+    vault_glass = [(0.542 * cos(t), 4.396, 0.542 * sin(t)) for t in (j * tau / 48 for j in range(48))]
+    b.face("Night", vault_glass, [(0.49 + 0.32 * x, 0.771 + 0.36 * z) for x, y, z in vault_glass])
     pedestal(b, -2.05, -1.85, 0.86)
     pedestal(b, 2.05, -1.95, 0.78)
     b.tube(
@@ -307,12 +520,16 @@ def room():
             0.008,
             5,
         )
-    b.finish()
-    b = Mesh("Vesper_Sky")
+    sky = Mesh("Vesper_Sky")
+    lamps = joinery(b, sky)
+    architecture = b.finish()
+    architecture["lampCenters"] = lamps
+    b = sky
     for i in range(48):
         a, c = (i / 48 - 0.5) * pi, ((i + 1) / 48 - 0.5) * pi
         f = [(5.68 * sin(t), h, -5.68 * cos(t)) for t, h in [(a, 0.3), (c, 0.3), (c, 5.6), (a, 5.6)]]
         b.face("Night", f, [(i / 24, 0), ((i + 1) / 24, 0), ((i + 1) / 24, 1), (i / 24, 1)])
+    forest(b)
     with b.space(T((-3.342, 2.56, -4.374)) @ Y(0.449) @ X(0.192)):
         for j in range(56):
             a, c = j * tau / 56, (j + 1) * tau / 56

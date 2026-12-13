@@ -1,8 +1,11 @@
 """Read the published binary accessors, independent of bpy mesh and object data."""
 
-import json, struct, math
+import gzip, json, struct, math
+from pathlib import Path
 import numpy as np
-from craft import OUT
+
+BASE = Path(__file__).resolve().parent
+OUT = BASE.parents[1] / "frontend/src/assets/tarot-atelier"
 
 
 def vec(p):
@@ -123,6 +126,9 @@ def verify(assets, expected):
                 "worldPivot": vec(world(p)),
                 "worldRotationXYZ": [0, yaw, 0],
             }
+            if node == "Observatory":
+                lamps = np.array(ob["extras"]["lampCenters"]).reshape(-1, 3)
+                assert len(lamps) == 16 and np.isfinite(lamps).all()
             if node.startswith("Anchor_"):
                 info["anchors"][node] = {"local": vec(p), "world": vec(world(p))}
             if "mesh" in ob:
@@ -223,3 +229,67 @@ def verify(assets, expected):
     meta["totals"] = {"bytes": bt, "triangles": tr}
     assert tr <= 135000 and bt <= 10000000
     return meta
+
+
+def published():
+    """Audit both checked-in manifests without importing Blender or rebuilding."""
+    reference = json.loads((OUT / "manifest.json").read_text())
+    assets = {}
+    expected = {}
+    for name, info in reference["assets"].items():
+        assets[name] = (
+            None,
+            info["position"],
+            info["rotationXYZ"][1],
+            info["triangles"],
+            info["bytes"],
+            info["animatable"],
+        )
+        expected[name] = {
+            key: (node["assetPivot"], node["parent"]) for key, node in info["nodes"].items()
+        }
+    computed = verify(assets, expected)
+    assert computed == reference, "stale atelier manifest"
+    master = json.loads((BASE / "character/master-manifest.json").read_text())
+    raw = (OUT / master["asset"]).read_bytes()
+    assert struct.unpack_from("<4sII", raw) == (b"glTF", 2, len(raw))
+    doc = json.loads(raw[20 : 20 + struct.unpack_from("<I", raw, 12)[0]])
+    assert not doc.get("extensionsRequired") and not doc.get("skins")
+    parents = {i: node["name"] for node in doc["nodes"] for i in node.get("children", [])}
+    assert {n["name"] for n in doc["nodes"]} == master["nodes"].keys()
+    assert "Mat_ClearLens" in {m["name"] for m in doc["materials"]}
+    expressions = set()
+    triangles = 0
+    for i, node in enumerate(doc["nodes"]):
+        name = node["name"]
+        entry = master["nodes"][name]
+        assert parents.get(i) == entry["parent"]
+        close(node.get("translation", [0] * 3), entry["localPivot"])
+        assert "rotation" not in node and "matrix" not in node
+        close(node.get("scale", [1] * 3), entry.get("localScale", [1] * 3))
+        if "defaultVisible" in entry:
+            expressions.add(name)
+            assert node["extras"]["defaultVisible"] == entry["defaultVisible"]
+        if "mesh" in node:
+            mesh = doc["meshes"][node["mesh"]]
+            assert mesh["name"] == name + "_Sculpt"
+            count = sum(doc["accessors"][p["indices"]]["count"] // 3 for p in mesh["primitives"])
+            assert count == entry["triangles"]
+            triangles += count
+    assert expressions == {
+        "Master_" + n
+        for n in ("EyesOpen", "EyesHappy", "EyesClosed", "MouthOpen", "MouthSmile", "MouthSurprised")
+    }
+    assert triangles == master["triangles"] <= 15000
+    assert len(raw) == master["bytes"] <= 900000
+    files = sorted(OUT.glob("*.glb"))
+    assert len(files) == 8 and {f.stem for f in files} == set(assets) | {"tarot-master"}
+    total = computed["totals"]["bytes"] + len(raw)
+    triangles += computed["totals"]["triangles"]
+    compressed = sum(len(gzip.compress(f.read_bytes(), compresslevel=9, mtime=0)) for f in files)
+    assert total <= 10_500_000 and triangles <= 185_000
+    print(f"Verified 8 GLBs: {total:,} bytes, {compressed:,} gzip bytes, {triangles:,} triangles")
+
+
+if __name__ == "__main__":
+    published()

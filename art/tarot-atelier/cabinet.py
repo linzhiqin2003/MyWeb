@@ -5,10 +5,12 @@ from craft import Mesh, O, T, X, brass, candle, dark, gold, leather, wood, wood2
 
 def emblem(b, i):
     def line(path, r=0.004):
-        b.tube(gold, [(x, y, 0.002) for x, y in path], r, 5, False)
+        # Cut triangular ridges catch a continuous highlight even at a glancing angle.
+        b.tube(gold, [(x, y, 0.005) for x, y in path], r * 1.21, 4, False)
 
     def disc(x, y, r):
-        b.ball(gold, (x, y, 0.002), r, 10, 5, (1, 1, 0.36))
+        with b.space(T((x, y, 0.001)) @ X(pi / 2)):
+            b.turn(gold, O, [(0, r), (0.32 * r, 0.76 * r), (0.46 * r, 0)], 10, False)
 
     def arc(x, y, r, a=0, c=tau, n=16, width=0.004):
         line(
@@ -23,11 +25,13 @@ def emblem(b, i):
         for a, c in zip(points, points[1:] + points[:1]):
             if (a[0] - x) * (c[1] - y) < (a[1] - y) * (c[0] - x):
                 a, c = c, a
-            b.face(gold, [(x, y, 0.011), (*a, 0.001), (*c, 0.001)])
+            b.face(gold, [(x, y, 0.015), (*a, 0.003), (*c, 0.003)])
 
     if i == 0:
         b.star(gold, O, 0.109, 16, 0.39, 0.022)
-        disc(0, 0, 0.047)
+        with b.space(X(pi / 2)):
+            b.turn(brass, O, [(0.002, 0.047), (0.015, 0.042), (0.023, 0.021), (0.024, 0)], 14, False)
+        b.star(gold, (0, 0, 0.023), 0.021, 8, 0.32, 0.005)
         arc(0, 0, 0.049)
     elif i == 1:
         for j in range(18):
@@ -40,7 +44,9 @@ def emblem(b, i):
         b.star(gold, (0.044, 0.018, 0), 0.037, 6, 0.24)
     elif i == 2:
         b.star(gold, O, 0.1, 8, 0.19, 0.014)
-        arc(0, 0, 0.048, width=0.0015)
+        arc(0, 0, 0.048, width=0.0024)
+        with b.space(T((0, 0, 0.014))):
+            disc(0, 0, 0.013)
     elif i == 3:
         fill([(-0.063, 0.061), (0.063, 0.061), (0.049, 0.008), (0, -0.018), (-0.049, 0.008)])
         line([(-0.069, 0.064), (0.069, 0.064)], 0.006)
@@ -89,17 +95,20 @@ def emblem(b, i):
             b.box("Niello", (x, 0.002, 0.013), (0.009, 0.037, 0.004))
     elif i == 7:
         for x, h in [(-0.078, 0.03), (0.074, 0.045), (0, 0.089)]:
-            fill([(x - 0.069, -0.06), (x + 0.069, -0.06), (x, h)])
-            line([(x - 0.068, -0.06), (x, h), (x + 0.065, -0.06)], 0.003)
-            line(
-                [
-                    (x - 0.02, h - 0.043),
-                    (x - 0.009, h - 0.038),
-                    (x + 0.01, h - 0.059),
-                    (x + 0.023, h - 0.048),
-                ],
-                0.002,
-            )
+            # The front ridge sits clear of both foothills, including the snow line.
+            with b.space(T((0, 0, 0.015 if x == 0 else 0))):
+                fill([(x - 0.068, -0.06), (x + 0.068, -0.06), (x, h)])
+                line([(x - 0.068, -0.06), (x, h), (x + 0.068, -0.06)], 0.003)
+                with b.space(T((0, 0, 0.008))):
+                    line(
+                        [
+                            (x - 0.019, h - 0.043),
+                            (x - 0.009, h - 0.038),
+                            (x + 0.01, h - 0.059),
+                            (x + 0.023, h - 0.048),
+                        ],
+                        0.002,
+                    )
     elif i == 8:
         line([(-0.04, -0.073), (0, -0.067), (0.04, -0.073)], 0.006)
         line([(0, -0.071), (0, 0.056)], 0.009)
@@ -150,33 +159,82 @@ def emblem(b, i):
 
 def drawer(b, i, x, y):
     with b.space(T((x, y, 0.174))):
-        b.box(wood2, O, (0.448, 0.322, 0.044), 0.009)
+        # Front-facing radiused moulding, bevelled along all four rails.
+        b.box(wood2, (0, 0, -0.006), (0.448, 0.322, 0.032), 0.004)
+        b.moulding(
+            wood2,
+            (0, 0, 0.009),
+            0.447,
+            0.321,
+            [(0, 0), (0.006, 0.009), (0.015, 0.014), (0.021, 0.014), (0.027, 0.007)],
+        )
         b.box(dark, (0, 0, 0.023), (0.401, 0.282, 0.014), 0.006)
         b.box(wood, (0, 0, 0.029), (0.38, 0.261, 0.012), 0.004)
         b.art("Cassone", (0, 0, 0.03515), 0.371, 0.252)
-        b.frame(brass, (0, 0, 0.035), 0.378, 0.26, 0.002, 0.003)
+        b.moulding(brass, (0, 0, 0.035), 0.378, 0.26, [(0, 0), (0.002, 0.002), (0.005, 0)])
         for s in [-1, 1]:
             for t in [-1, 1]:
                 with b.space(T((0.172 * s, 0.113 * t, 0.036))):
                     b.star(gold, O, 0.013, 4, 0.43)
+                    # Swept foliate spandrels, set into the stamped corner scroll.
+                    b.tube(
+                        brass,
+                        [
+                            (-s * a, -t * c, 0.0015)
+                            for a, c in [
+                                (0.049, 0),
+                                (0.023, 0),
+                                (0.011, 0.006),
+                                (0.006, 0.011),
+                                (0, 0.023),
+                                (0, 0.039),
+                            ]
+                        ],
+                        [0.0009, 0.002, 0.0026, 0.0026, 0.002, 0.0009],
+                        3,
+                        False,
+                    )
         with b.space(T((0, 0.024, 0.036))):
-            emblem(b, i)
+            # Blind-stamped sunburst surrounds, broken above the escutcheon.
+            for j in range(24):
+                if 16 <= j <= 20:
+                    continue
+                with b.space(T((0, 0, 0.001)) @ X(pi / 2)):
+                    b.turn(
+                        brass,
+                        O,
+                        [(0, 0.095), (0.001, 0.092)],
+                        1,
+                        False,
+                        j * tau / 24,
+                        (j + 0.91) * tau / 24,
+                    )
+            for x in (-0.145, 0.145):
+                b.star(gold, (x, 0, 0.0002), 0.016, 4, 0.26, 0.003)
+            with b.space(T((0, 0, 0.002))):
+                emblem(b, i)
         with b.space(T((0, -0.096, 0.035)) @ X(pi / 2)):
             b.turn(
                 brass,
                 O,
                 [
-                    (0, 0.033),
-                    (0.007, 0.032),
+                    (0, 0.035),
+                    (0.003, 0.035),
+                    (0.006, 0.031),
+                    (0.007, 0.023),
                     (0.011, 0.014),
+                    (0.018, 0.009),
+                    (0.021, 0.015),
                     (0.024, 0.011),
                     (0.03, 0.023),
                     (0.043, 0.026),
                     (0.054, 0.018),
                     (0.056, 0.007),
                 ],
-                14,
+                12,
             )
+            b.turn(gold, O, [(0.005, 0.034), (0.008, 0.029)], 12, False)
+            b.turn(gold, O, [(0.052, 0.021), (0.057, 0.011), (0.058, 0)], 12, False)
         if i == 4:
             b.box(dark, (0, -0.127, -0.177), (0.414, 0.022, 0.318))
             for s in [-1, 1]:
@@ -259,14 +317,32 @@ def cabinet():
                     (0.057, height, 0.206),
                 )
                 q = random.randint(0, 3)
-                b.art(
-                    "Spines",
-                    (x, y + 0.019 + height / 2, z + 0.0003),
-                    0.056,
-                    height,
-                    0.25 * q,
-                    0.25 * (q + 1),
-                )
+
+                # Convex calfskin with two proud gilded sewing supports.
+                def spine(u, t, bias=0):
+                    return (
+                        x + 0.056 * (u - 0.5),
+                        y + 0.019 + t * height,
+                        z + 0.0006 + 0.006 * sin(pi * u) + bias,
+                    )
+
+                for j0 in range(3):
+                    a, c = j0 / 3, (j0 + 1) / 3
+                    b.face(
+                        "Spines",
+                        [spine(a, 0), spine(c, 0), spine(c, 1), spine(a, 1)],
+                        [((q + u) / 4, t) for u, t in [(a, 0), (c, 0), (c, 1), (a, 1)]],
+                    )
+                    for t in (0.19, 0.81):
+                        b.face(
+                            gold,
+                            [
+                                spine(a, t),
+                                spine(c, t),
+                                spine(c, t + 0.018, 0.002),
+                                spine(a, t + 0.018, 0.002),
+                            ],
+                        )
         candle(b, (s * 0.98, 0.72, 0.198), 0.368, "Cabinet" + ("Left" if s < 0 else "Right"), 14)
     for y, h, w, d, mat in [
         (2.205, 0.056, 2.32, 0.514, wood2),
@@ -275,8 +351,8 @@ def cabinet():
     ]:
         b.box(mat, (0, y, 0), (w, h, d), 0.006)
     profile = []
-    for j in range(41):
-        x = (j - 20) * 0.052
+    for j in range(33):
+        x = (j - 16) * 0.065
         y = 2.316 + 0.398 * (0.5 + 0.5 * cos(min(pi, abs(x) * 3.56))) ** 1.29
         profile.append((x, y))
     for (x, y), (u, v) in zip(profile, profile[1:]):
@@ -291,7 +367,7 @@ def cabinet():
         (-0.038, 0.009, 0.194, brass),
         (-0.064, 0.019, 0.17, dark),
     ]:
-        b.tube(mat, [(x, y + v, z) for x, y in profile], r, 12)
+        b.tube(mat, [(x, y + v, z) for x, y in profile], r, 8)
     b.finish()
     b = Mesh("Cabinet_Sunburst", (0, 2.469, 0.17))
     with b.space(T((0, 2.469, 0.168))):
@@ -299,7 +375,7 @@ def cabinet():
         with b.space(X(pi / 2)):
             b.ring(brass, (0, 0.015, 0), 0.085, 0.009, 0.019, 36)
             b.ring(gold, (0, 0.014, 0), 0.094, 0.003, 0.01, 36)
-        b.ball(brass, (0, 0, 0.025), 0.083, 28, 12, (1, 1, 0.53))
+        b.ball(brass, (0, 0, 0.025), 0.083, 24, 10, (1, 1, 0.53))
         for s in [-1, 1]:
             b.tube(
                 "Niello",
@@ -310,7 +386,9 @@ def cabinet():
             b.ball("Niello", (s * 0.029, 0.006, 0.066), 0.009, 10, 4, (1.55, 0.68, 0.33))
             b.ball(gold, (s * 0.029, 0.006, 0.068), 0.005, 8, 4)
         b.tube(gold, [(0, 0.01, 0.065), (0, -0.016, 0.077), (0, -0.019, 0.07)], [0.004, 0.011, 0.006], 9)
-        b.tube("Niello", [(-0.019, -0.033, 0.063), (0, -0.036, 0.066), (0.019, -0.033, 0.063)], 0.0029, 6)
+        b.tube(
+            "Niello", [(-0.019, -0.033, 0.063), (0, -0.036, 0.066), (0.019, -0.033, 0.063)], 0.0029, 6
+        )
         for s in (-1, 1):
             with b.space(T((s * 0.329, -0.102, 0.002))):
                 path = [

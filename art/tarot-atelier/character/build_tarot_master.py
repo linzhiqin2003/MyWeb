@@ -343,7 +343,7 @@ for i,(bx,tx,y,w) in enumerate([(-.108,-.174,1.435,.050),(-.074,-.122,1.456,.052
 # The brim is a continuous double-return section. A small wave softens the
 # outline, the front sweeps up and the outer hem turns down over the ears.
 def hat_wave(t):
-    return .019*cos(t)+.004*sin(3*t+.55)+.005*cos(2*t)
+    return .019*cos(t)+.0055*sin(3*t+.55)+.006*cos(2*t)+.0019*sin(5*t-.31)
 def brim(p,t,i):
     return p+Y*(hat_wave(t)*[.3,.9,1,1,.94,.54,.17,.13,.09,.06,.02,0,0][i])
 lathe(HEAD,[tape,tape,tape,hat,hat,hat,tape,hat,hat,hat,hat,hat],40,
@@ -352,13 +352,22 @@ lathe(HEAD,[tape,tape,tape,hat,hat,hat,tape,hat,hat,hat,hat,hat],40,
        (1.510,.263,.245),(1.515,.262,.244),(1.533,.258,.241),
        (1.581,.246,.227),(1.606,.231,.214),(1.618,.206,.190),
        (1.620,.160,.146)],z=-.006,warp=brim,tile=(8,1.7))
-for t in angles(42):
+for t in angles(54):
     pts=[]
-    for a,h in [(-.044,0),(.044,0),(.044,.0072),(-.044,.0072)]:
+    for a,h in [(-.035,0),(.035,0),(.035,.0052),(-.035,.0052)]:
         d=t+a
         pts.append(((.2616-h*.21)*sin(d),1.524+h+.105*hat_wave(d),
                     (.2441-h*.18)*cos(d)-.006))
     relief(HEAD,cord,pts)
+# Dark topstitch just inside the folded brim. The row follows the same
+# profile and wave as the twill, including its rise at the forehead.
+for t in angles(76):
+    stitches=[]
+    for a,d in [(-.029,0),(.029,0),(.029,.0035),(-.029,.0035)]:
+        u=t+a
+        stitches.append(((.320-d)*sin(u),1.482+d*.48+.85*hat_wave(u),
+                         (.294-d)*cos(u)-.006))
+    relief(HEAD,tape,stitches)
 for s in (-1,1):
     for tz in [-.29,.24]:
         a=s*(pi/2+tz)
@@ -388,9 +397,16 @@ for s in (-1,1):
     sweep(HEAD,rim,[(s*.193,1.333,.191),(s*.208,1.338,.184),(s*.224,1.342,.156),
                      (s*.246,1.353,.051),(s*.244,1.339,-.008)],
           [.0085,.008,.0056,.006,.006],6,ref=Y)
-    oval(HEAD,gold,(s*.202,1.338,.194),(.005,.005,.003),7,4)
+    # Inset hinge cuff and pin. Keep the lens support and face clearances.
+    sweep(HEAD,gold,[(s*.209,1.339,.183),(s*.215,1.340,.174)],
+          [.0083,.0075],6,ref=Y,caps=False)
+    oval(HEAD,gold,(s*.202,1.338,.194),(.0046,.0046,.003),7,4)
     oval(HEAD,rim,(s*.015,1.317,.227),(.0044,.007,.012),7,4)
-sweep(HEAD,rim,[(.0155*cos(a),1.328+.008*sin(a),.237) for a in np.linspace(0,pi,7)],.0055,6,ref=Z)
+sweep(HEAD,rim,[(.016*cos(a),1.328+.009*sin(a),.238+.004*sin(a))
+                for a in np.linspace(0,pi,9)],
+      [.0058,.0054,.0048,.0046,.0046,.0046,.0048,.0054,.0058],6,ref=Z)
+sweep(HEAD,gold,[(.016*cos(a),1.329+.009*sin(a),.242+.004*sin(a))
+                 for a in np.linspace(.24*pi,.76*pi,5)],.0015,4,ref=Z,caps=False)
 
 def mark(part,mat,xy,r,off=.005,n=4):
     sweep(part,mat,[on_face(x,y,off) for x,y in xy],r,n,ref=Z,depth=.49)
@@ -485,6 +501,11 @@ lathe(TORSO,[hoodie,hoodie,rib,hoodie,hoodie,hoodie,tape,tee],32,
        (1.148,.260,.225,0,-.032),(1.181,.237,.223,0,-.025),
        (1.194,.209,.195,0,-.012),(1.172,.161,.166,0,-.009),
        (1.114,.117,.137,0,-.008)],warp=collar,caps=False,tile=(6,1.55))
+# A narrow self-coloured welt on the cowl follows the rolled edge all
+# the way to the neckline. Use the original collar vertices as a pattern.
+fold=[collar(V((.249*sin(t),1.122,.222*cos(t)-.036)),t,3)
+      for t in [j*pi/16 for j in range(-7,8)]]
+sweep(TORSO,tape,fold,.0027,4,ref=Z,caps=False)
 # Placket and individual opposing zipper teeth.
 heights=[.682,.705,.734,.766,.822,.923,.957,.965]
 def zipper_line(y):
@@ -493,9 +514,11 @@ strip(TORSO,[[V((x,h,zipper_line(h)+d)) for x,d in
               ((-.012,-.010),(-.012,0),(.012,0),(.012,-.010))] for h in heights],tape,caps=True)
 strip(TORSO,[[V((x,h,zipper_line(h)+.002)) for x in (-.004,.004)] for h in heights],
       zipper,loop=False)
-for i,h in enumerate(np.arange(.684,.955,.011)):
-    relief(TORSO,silver,[(x,y,zipper_line(y)+.003) for x,y in
-           [(-.006,h),(.006,h+.001),(.006,h+.006),(-.006,h+.005)]])
+for i,h in enumerate(np.arange(.684,.951,.0105)):
+    for side in (-1,1):
+        y=h+side*.0023
+        relief(TORSO,silver,[(side*x,y+t,zipper_line(y+t)+.003) for x,t in
+               [(-.0007,.001),(.0064,0),(.0064,.0045),(-.0007,.005)]],flip=side<0)
 lathe(TORSO,silver,8,[(.942,.010,.008),(.957,.016,.011),(.972,.014,.008)],z=.186)
 sweep(TORSO,silver,[(.010*cos(t),.935+.019*sin(t),.201-.012*sin(t)) for t in angles(10)],.0037,5,ref=Z,closed=True)
 for s in (-1,1):
@@ -505,7 +528,10 @@ for s in (-1,1):
     sweep(TORSO,cord,[a-Z*.008,a+Z*.010,(s*.084,1.022,.194),
           (s*.085,.993,.187),(s*.086,.942,.178),tip],.0055,7,ref=X)
     oval(TORSO,cord,tip,(.010,.010,.010),8,4)
-    sweep(TORSO,silver,[tip-Y*.006,tip-Y*.020],[.0057,.0051],7,ref=X)
+    # Crimped metal aglet, recessed collar and a rolled end stop.
+    sweep(TORSO,[zipper,silver,zipper,silver],
+          [tip-Y*d for d in (.005,.01,.024,.026,.029)],
+          [.0061,.0068,.0058,.0063,.0049],7,ref=X)
 
 
 # Arm sections overlap only at the ball of the elbow. Each open palm has its
@@ -568,7 +594,7 @@ for s in (-1,1):
     def leg(p,t,i):
         wave=(.007*sin(3*t+i*.61)+.005*cos(2*t-i*.45)) if 1<i<9 else 0
         return p+V((s*(.139-.027*max(0,min(1,(i-3)/10))),wave,0))
-    lathe(TORSO,jeans,12,
+    lathe(TORSO,jeans,10,
           [(.124,.074,.071,0,.135),(.149,.087,.081,0,.132),
            (.182,.089,.082,0,.134),(.201,.102,.094,0,.135),
            (.224,.101,.091,0,.132),(.243,.093,.085,0,.131),
@@ -609,11 +635,11 @@ for s in (-1,1):
     for i in range(3):
         for j in (-1,1):
             line=[]
-            for f in np.linspace(-1,1,5):
+            for f in np.linspace(-1,1,4):
                 y=.122+.014*i+.008*f
                 depth=np.interp(y,[.111,.134,.156,.17],[.15,.112,.095,.089])
                 line.append(shoe(j*.051*f,y,depth+.008+.0025*j-.025*f*f))
-            sweep(TORSO,cord,line,.005,4,ref=Y)
+            sweep(TORSO,cord,line,.005,3,ref=Y,caps=False)
     for j in (-1,1):
         sweep(TORSO,sole,[shoe(j*.083,.078,.057),shoe(j*.089,.082,.006),
                shoe(j*.081,.108,-.041),shoe(j*.053,.122,-.070)],.003,4,ref=Y)
@@ -625,7 +651,7 @@ for s in (-1,1):
     for d in (-1,1):
         def foot(p,t,i):
             return p+V((s*(.266-.065*p.y),0,-.092+d*(.190-.048*p.y)))
-        lathe(CHAIR,[wood,gold,gold,wood,wood,wood,wood,gold,wood,wood],8,
+        lathe(CHAIR,[wood,gold,gold,wood,wood,wood,wood,gold,wood,wood],7,
               [(0,.022,.022),(.012,.027,.027),(.031,.027,.027),(.038,.023,.023),
               (.076,.021,.021),(.296,.030,.030),(.329,.039,.039),(.347,.036,.036),
               (.356,.036,.036),(.37,.031,.031),(.455,.044,.044)],warp=foot,
@@ -657,7 +683,7 @@ def medallion(t,r):
     x=.224*power(cos(t),.62)*r
     y=.810+.162*power(sin(t),.62)*r+.067*(1-(x/.246)**2)**2
     return V((x,y,-.348+.003*(x/.224)**4))
-sweep(CHAIR,gold,[medallion(t,1) for t in angles(32)],.0034,4,ref=Z,closed=True)
+sweep(CHAIR,gold,[medallion(t,1) for t in angles(28)],.0034,4,ref=Z,closed=True)
 def star(x,y,r):
     c=V((x,y,-.362))
     pts=[]

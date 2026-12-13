@@ -147,9 +147,11 @@ export function createHaloMaterial(flame) {
     varying float light;
     void main(){
       vUv = uv;
-      vec4 center = modelViewMatrix * instanceMatrix * vec4(0.,0.032,0.,1.);
-      light = uSwell + (1.-uSync)*0.07*sin(uTime*6.0 + float(gl_InstanceID)*2.7);
-      center.xy += position.xy * (0.42 * light);
+      float size = length(instanceMatrix[0].xyz);
+      bool lantern = size > 1.5;
+      vec4 center = modelViewMatrix * instanceMatrix * vec4(0., lantern ? 0. : 0.032, 0., 1.);
+      light = lantern ? 1.0 : uSwell + (1.-uSync)*0.07*sin(uTime*6.0 + float(gl_InstanceID)*2.7);
+      center.xy += position.xy * (0.42 * light * size);
       gl_Position = projectionMatrix * center;
     }`, /* glsl */ `
     varying vec2 vUv;

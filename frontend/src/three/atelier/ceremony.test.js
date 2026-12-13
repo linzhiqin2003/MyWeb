@@ -233,6 +233,10 @@ test('station GLBs use two flame batches, one shadow caster, zenith hold, and a 
   }
   const batches = scene.children.filter(o => o.isInstancedMesh && o.material.uniforms?.uSwell)
   assert.deepEqual(batches.map(b => b.count), [14, 7])
+  const room = await readModel('atelier-room')
+  scene.add(room)
+  stations.attach(room)
+  assert.deepEqual(batches.map(b => b.count), [14, 23])
   assert.equal(scene.children.filter(o => o.isLight && o.castShadow).length, 1)
   ceremony.start('daily')
   stations.alignArmillary()

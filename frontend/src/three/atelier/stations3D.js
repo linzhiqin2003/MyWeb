@@ -64,9 +64,13 @@ export function createStations(scene, refreshShadows) {
   cardSpot.position.set(0, 1.24, 0)
   const normal = new T.Vector3()
 
+  // The iron corona shares one warm pool over the two instruments and the
+  // reader. Leave the moon as the only shadow caster.
+  const lantern = new T.PointLight(0xffb66b, 1.65, 4.1, 1.85)
+  lantern.position.set(0, 2.94, -1.33)
   const sky = new T.HemisphereLight(tones.serene, 0x1b120b, DRAMA_LEVELS.normal.sky)
   const tint = new T.Color(tones.serene)
-  scene.add(moon, warmL, warmR, tablePool, cardSpot, sky)
+  scene.add(moon, warmL, warmR, tablePool, cardSpot, lantern, sky)
 
   const beamMat = createMoonbeamMaterial()
   beamMat.uniforms.uOpacity.value = DRAMA_LEVELS.normal.beam
@@ -94,7 +98,7 @@ export function createStations(scene, refreshShadows) {
   const seeds = new T.InstancedBufferAttribute(new Float32Array(14), 1)
   shape.setAttribute('aSeed', seeds)
   const wicks = new T.InstancedMesh(shape, flame, 14)
-  const halos = new T.InstancedMesh(new T.PlaneGeometry(), createHaloMaterial(flame), 7)
+  const halos = new T.InstancedMesh(new T.PlaneGeometry(), createHaloMaterial(flame), 7 + 16)
   const cross = new T.Matrix4().makeRotationY(Math.PI / 2)
   const wickMatrix = new T.Matrix4()
   wicks.count = halos.count = 0
@@ -129,9 +133,18 @@ export function createStations(scene, refreshShadows) {
     }
     root.updateMatrixWorld(true)
     root.traverse(anchor => {
+      const lamps = anchor.userData.lampCenters
+      if (lamps) {
+        const matrix = new T.Matrix4()
+        for (let i = 0; i < lamps.length; i += 3) {
+          matrix.makeScale(2.25, 2.25, 2.25).setPosition(lamps[i], lamps[i + 1], lamps[i + 2])
+          halos.setMatrixAt(halos.count++, matrix.premultiply(anchor.matrixWorld))
+        }
+        halos.instanceMatrix.needsUpdate = true
+      }
       if (!anchor.name.startsWith('Anchor_Flame_')) return
-      const n = halos.count++
-      halos.setMatrixAt(n, anchor.matrixWorld)
+      const n = wicks.count / 2
+      halos.setMatrixAt(halos.count++, anchor.matrixWorld)
       seeds.setX(wicks.count, n * 0.618).setX(wicks.count + 1, n * 0.618)
       wicks.setMatrixAt(wicks.count++, anchor.matrixWorld)
       wicks.setMatrixAt(wicks.count++, wickMatrix.multiplyMatrices(anchor.matrixWorld, cross))

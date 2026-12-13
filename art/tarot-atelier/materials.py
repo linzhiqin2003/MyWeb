@@ -60,16 +60,20 @@ def surfaces():
     grains = fibres[(d * N).astype(int) % N, (x * N).astype(int) % N]
     figuring = 13 * noise(4, 9) + 12 * bands + grains - 18 * np.maximum(0, bands) ** 10 + noise(512) * 5
     save("walnut", tint([94, 52, 33], figuring, (1, 0.73, 0.49)), 88)
+    # Quarter-resolution pore field for the waxed oak. Keep the same grain
+    # coordinates as walnut, so the specular lobe breaks at the dark pores.
+    rough = np.clip(107 - grains * 1.8 + 27 * bands**4 + 9 * bend, 55, 181)
+    save("worn", Image.fromarray(rough.astype("uint8")).resize((256, 256)), 85)
     grid(512)
     pits = fBm(3, 7)
     scuff = noise(5, 380) * 5 + noise(245) * 4
-    verdigris = np.clip((-pits - 1.8) * 0.8, 0, 1)
-    a = tint([205, 151, 76], pits * 10 + scuff, (1, 1, 0.8)).astype(float)
+    verdigris = np.clip((-pits - 1.36) * 0.84, 0, 1)
+    a = tint([199, 144, 73], pits * 13 + scuff * 1.24, (1, 0.92, 0.78)).astype(float)
     save(
         "ormolu",
         (a * (1 - verdigris[..., None] * 0.64) + verdigris[..., None] * [15, 49, 37]).astype("uint8"),
     )
-    rough = np.clip(76 + 22 * verdigris - 6 * pits + scuff * 1.3, 38, 155)
+    rough = np.clip(82 + 39 * verdigris - 7 * pits + scuff * 1.3, 38, 155)
     normal("burnish", noise(5, 399) + noise(256) * 0.14, 0.018)
     save("brush", np.dstack((rough, rough, 237 - verdigris * 59)).astype("uint8"), 83)
     hide = fBm(4, 7) * 7 + noise(510) * 6
@@ -77,9 +81,20 @@ def surfaces():
     normal("tooling", hide, 0.009)
     grid(1024)
     nap = fBm(6, 8) * 5 + fBm(37, 5) * 3 + noise(640) * 7 + noise(990) * 5
-    save("velour", tint([10, 48, 37], nap, (0.67, 1, 0.91)), 85)
+    warp = np.sin(T * 203 * x + 1.3 * np.sin(T * 91 * y)) * np.sin(T * 180 * y)
+    save("velour", tint([11, 57, 44], nap * 0.78 + warp * 7, (0.56, 1, 0.86)), 86)
+    pile = np.clip(217 + nap * 1.09 - 12 * warp, 165, 249)
+    save("pile", Image.fromarray(pile.astype("uint8")).resize((256, 256)), 84)
     grid(512)
-    normal("nap", noise(380) + 0.35 * noise(95), 0.12)
+    threads = np.sin(T * 103 * x + 0.65 * np.sin(T * 85 * y)) * np.cos(T * 90 * y)
+    normal("nap", noise(380) * 0.66 + 0.35 * noise(95) + threads * 0.81, 0.148)
+    # Outside the hot circle the map is pure black. The gilt hardware uses
+    # (0,0), so only the recessed bed inside the pierced censer gives light.
+    coal = np.random.default_rng(93).random((32, 32)).astype("f")
+    coal = np.array(Image.fromarray(coal).resize((128, 128), Image.Resampling.BICUBIC))
+    v, u = np.mgrid[-64:64, -64:64]
+    heat = np.clip(1.9 * coal - 0.55, 0, 1) * np.clip((51 - np.hypot(u, v)) * 0.19, 0, 1)
+    save("coals", np.dstack((248 * heat, 114 * heat**2, 34 * heat**3)).astype("uint8"), 88)
     grid(1024)
     pocks = noise(420)
     stone = 8 * fBm(4, 8) + 5 * fBm(52, 5) + pocks * 4 - 22 * (pocks > 1.8)
@@ -163,7 +178,8 @@ def orbits(d, c, r, col):
 def plates():
     grid(1024)
     paper = tint(
-        [224, 188, 134], 7 * fBm(4, 7) + noise(500) * 6 - 47 * (abs(2 * x - 1) ** 9 + abs(2 * y - 1) ** 9)
+        [224, 188, 134],
+        7 * fBm(4, 7) + noise(500) * 6 - 47 * (abs(2 * x - 1) ** 9 + abs(2 * y - 1) ** 9),
     )
     ink = (83, 47, 24)
     faded = (133, 84, 44)
@@ -197,7 +213,7 @@ def plates():
             font(19, True),
             anchor="mm",
         )
-    save("luna", im, 91)
+    save("luna", im, 84)
     im = Image.fromarray(paper).resize((1024, 768))
     d = ImageDraw.Draw(im)
     for j in range(2):
@@ -256,9 +272,37 @@ def plates():
                 )
             d.text((cx - 181, 457 + i * 24 + rand.uniform(-1, 1)), s, ink, font(18, True))
         d.text((cx, 699), ["XXVII", "XXVIII"][j], ink, font(17), anchor="mm")
-    save("codex", im, 88)
+        # Two-colour illuminations, restrained to the margins and the
+        # zodiac annulus so the original pen work and type stay legible.
+        lapis, bole, gilt = (36, 63, 79), (122, 38, 26), (235, 179, 74)
+        for side in (-1, 1):
+            px = cx + side * 205
+            d.line((px, 63, px, 704), lapis, 3)
+            for h in (63, 704):
+                t = 1 if h < 300 else -1
+                d.line((px, h, px - side * 70, h), bole, 3)
+                for j in range(7):
+                    r = 7 - j * 0.62
+                    circle(
+                        d, (px - side * 13, h + t * (12 + j * 10)), r, bole, 1, gilt if j % 2 else lapis
+                    )
+                circle(d, (px, h), 14, ink, 2, lapis)
+                d.polygon([polar((px, h), k * pi / 4, 12 if k % 2 == 0 else 4) for k in range(8)], gilt)
+        for r, col, w in [(158, lapis, 8), (164, bole, 2), (151, gilt, 3), (118, bole, 2)]:
+            circle(d, (cx, 283), r, col, w)
+        for k in range(24):
+            pt = polar((cx, 283), k * T / 24, 154)
+            circle(d, pt, 4 if k % 2 == 0 else 2, ink, 1, gilt)
+        for k in range(8):
+            pt = polar((cx, 283), k * T / 8, 74)
+            circle(d, pt, 6, bole, 1, gilt)
+        for r, c in [(17, bole), (13, gilt), (8, lapis)]:
+            circle(d, (cx, 283), r, ink, 1, c)
+    save("codex", im, 81)
     grid(512)
-    im = Image.fromarray(tint([128, 66, 36], 9 * fBm(6, 7) + noise(510) * 5))
+    leather = np.array([[111, 43, 32], [38, 59, 54], [65, 38, 32], [41, 47, 68]])[(4 * x).astype(int)]
+    roll = 17 * np.sin(pi * ((4 * x) % 1)) - 18
+    im = Image.fromarray(tint(leather, roll + 9 * fBm(6, 7) + noise(510) * 5))
     d = ImageDraw.Draw(im)
     for k in range(4):
         cx = 64 + k * 128
@@ -326,13 +370,34 @@ def engravings():
     save("selenite", tint([178, 195, 225], value), 83)
 
 
+def scale_maps():
+    grid(256)
+    # Brass landing strip, cross-cut walnut and pale veined marble.
+    base = np.full((256, 256, 3), (243, 198, 111), dtype="uint8")
+    base[80:184] = np.array(Image.open(OUT / "walnut.jpg").resize((256, 104)))
+    veins = np.exp(-np.square(np.sin(18 * x + 4 * fBm(4, 5)) / 0.19))
+    marble = tint([206, 192, 161], 7 * fBm(6, 5) - 71 * veins, (1, 0.89, 0.65))
+    base[:80] = marble[:80]
+    save("plinth", base, 89)
+    orm = np.full_like(base, (235, 70, 216))
+    orm[:184] = (248, 89, 0)
+    orm[:80, :, 1] = 62
+    save("plinth-orm", orm, 88)
+    normal("hammer", noise(38) + 0.21 * noise(92), 0.11)
+
+
 def heavens():
     grid(1024)
-    h = y**2
+    # The moon is a separate disk. Paint only its scattered light on the
+    # far cylinder, leaving the nearer tree silhouettes free to parallax.
+    halo = np.exp(-((x - 0.585) ** 2 * 94 + (y - 0.574) ** 2 * 37))
+    mist = np.exp(-((y - 0.698) ** 2 * 48))
     sky = (
-        np.array([12, 19, 49])
-        + h[..., None] * [76, 83, 97]
-        + (noise(5, 9) * 6 + noise(16, 44) * 4 + noise(44, 98) * 2)[..., None]
+        np.array([8, 16, 44])
+        + y[..., None] ** 1.65 * [67, 102, 141]
+        + halo[..., None] * [44, 66, 79]
+        + mist[..., None] * [23, 31, 39]
+        + (noise(5, 9) * 5 + noise(16, 44) * 3 + noise(44, 98) * 2)[..., None]
     )
     im = Image.fromarray(np.clip(sky, 0, 255).astype("uint8"))
     d = ImageDraw.Draw(im)
@@ -344,18 +409,20 @@ def heavens():
         if i % 157 == 0:
             for j in range(4):
                 d.line((c, polar(c, j * T / 4, 5)), (149, 164, 194))
-    for k in range(3):
+    for k, col in enumerate([(63, 89, 127), (38, 62, 94), (19, 37, 61)]):
         for i in range(1024):
-            high = 850 + 38 * k + sin(i * 0.019 - k) * 35 + cos(i * 0.039) * 9 - rand.randrange(16)
-            d.line((i, high, i, 1024), (35 - k * 8, 45 - 9 * k, 71 - 12 * k))
-            if k == 1 and i % 11 == 0 and rand.random() < 0.46:
-                d.rectangle((i, high - 22, i + 15, high + 20), (31, 33, 54))
-                d.polygon(
-                    [(i - 2, high - 22), (i + 8, high - rand.randrange(24, 45)), (i + 17, high - 22)],
-                    (22, 28, 48),
-                )
-                for j in range(3):
-                    d.rectangle((i + 3 + j * 4, high - 15, i + 4 + j * 4, high - 12), (199, 134, 74))
+            high = 670 + 72 * k + 54 * sin(3 * T * i / 1024 - k * 1.7) + 18 * cos(8 * T * i / 1024 - k)
+            high += 7 * sin(i * 0.104) + rand.uniform(-3, 3)
+            d.line((i, high, i, 1024), col)
+            if k and i % 4 == 0:
+                size = rand.uniform(8, 44) * k
+                for j in range(4):
+                    y0 = high - size + j * size * 0.21
+                    w = 1 + size * (0.052 + 0.028 * j)
+                    d.polygon([(i - w, y0 + size * 0.43), (i, y0), (i + w, y0 + size * 0.43)], col)
+    # Two isolated swatches at the hidden nadir for room lamp glass and pines.
+    d.rectangle((0, 990, 45, 1023), (255, 155, 57))
+    d.rectangle((56, 990, 101, 1023), (10, 26, 39))
     save("vesper", im, 88)
 
 
@@ -364,3 +431,4 @@ if __name__ == "__main__":
     plates()
     engravings()
     heavens()
+    scale_maps()

@@ -59,3 +59,66 @@ test('only live selections receive a GPU upload when async preload completes', (
   callbacks[2]()
   assert.deepEqual(uploaded, ['/cards/kept.jpg'])
 })
+
+test('pending faces share warm parchment, then reallocate for a decoded retry without changing bindings', async t => {
+  const requests = [], fills = [], uploads = []
+  const ctx = {
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillRect(...args) { fills.push([this.fillStyle, ...args]) },
+  }
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+  t.after(() => { delete globalThis.document })
+  const loader = { load(url, success, _, error) {
+    const tex = { dispose() { this.released = true } }
+    requests.push({ url, success, error, tex })
+    return tex
+  } }
+  const cache = new CardTextureCache({ loader, upload: tex => uploads.push(tex) })
+  const face = cache.getFace('slow.jpg')
+  const placeholder = face.image
+  assert.equal(cache.getBack().image, placeholder)
+  assert.deepEqual([placeholder.width, placeholder.height], [180, 316])
+  assert.equal(fills.filter(([color]) => color === '#dab36d').length, 20)
+  assert.ok(face.needsUpdate)
+  face.onUpdate()
+  requests[0].error()
+  await Promise.resolve()
+  assert.equal(requests[2].url, '/cards/slow.jpg')
+  assert.equal(face.image, placeholder)
+  const photo = { width: 600, height: 1040 }
+  requests[2].success({ image: photo })
+  assert.equal(face.released, true)
+  assert.equal(face.image, photo)
+  assert.equal(cache.getFace('slow.jpg'), face)
+  assert.deepEqual(uploads, [face])
+  requests[1].error()
+  await Promise.resolve()
+  requests[3].error?.()
+  await Promise.resolve()
+  assert.equal(requests.length, 4)
+  assert.equal(cache.getBack().image, placeholder)
+  cache.dispose()
+})
+
+test('eviction and teardown cancel pending retries and stale completions', async () => {
+  const pending = []
+  const loader = { load(url, success, _, error) {
+    pending.push({ success, error })
+    return { dispose() {} }
+  } }
+  const cache = new CardTextureCache({ max: 1, loader, upload: () => assert.fail('stale upload') })
+  cache.getFace('a.jpg')
+  pending[0].error()
+  cache.getFace('b.jpg')
+  await Promise.resolve()
+  assert.equal(pending.length, 2)
+  pending[1].error()
+  await Promise.resolve()
+  assert.equal(pending.length, 3)
+  cache.getBack()
+  pending[3].error()
+  cache.dispose()
+  await Promise.resolve()
+  pending[2].success({ image: {} })
+  assert.equal(pending.length, 4)
+})
