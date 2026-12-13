@@ -16,6 +16,7 @@ export function createAtelierCamera(camera, pointer) {
   const goal = new Vector3(), delta = new Vector3(), angles = new Euler(0, 0, 0, 'YXZ')
   const orientation = new Quaternion(), keys = new Set()
   const start = new Vector3(), fromRotation = new Quaternion()
+  let invocation = null, readingTop = 0
   const live = createEnvelope(), solution = {}, limited = {}
   let station = 'overview', yaw = 0, pitch = 0, fov = 52
   let initialized = false, dense = false, mobile = false, intro = false
@@ -36,6 +37,10 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   function frameStory(cards, w, h, direct = false, selecting = false) {
+    if (invocation) {
+      invocation = null
+      elapsed = .78
+    }
     if (!deck || preview !== selecting || width !== w || height !== h) {
       start.copy(camera.position)
       fromRotation.copy(camera.quaternion)
@@ -55,7 +60,9 @@ export function createAtelierCamera(camera, pointer) {
   function setDialogueBounds(bounds) {
     dialogue = bounds?.top || 0
     safe = bounds?.safe || 0
-    if (deck) frameStory(deck, width, height, false, preview)
+    readingTop = bounds?.readingTop || 0
+    if (invocation) solveStoryFrame(deck.storyBounds(width), width, height, readingTop, safe, solution)
+    else if (deck) frameStory(deck, width, height, false, preview)
   }
 
   function storyTick(dt, reduced) {
@@ -90,6 +97,49 @@ export function createAtelierCamera(camera, pointer) {
     }
   }
 
+  function invoke(v, portrait) {
+    if (invocation !== v) {
+      start.copy(camera.position)
+      fromRotation.copy(camera.quaternion)
+      initialFov = camera.fov
+      initialOffset = offset
+    }
+    invocation = v
+    mobile = portrait
+    deck = stationDeck
+    preview = false
+    x = push = fromX = fromPush = 0
+    solveStoryFrame(deck.storyBounds(width), width, height, readingTop, safe, solution)
+  }
+
+  function invocationTick() {
+    const v = invocation
+    const a = MathUtils.smootherstep(v.time, 0, v.plan.rise)
+    const yaw = MathUtils.degToRad(mobile ? -2+5*v.orbit : -6+14*v.orbit) * a
+    const distance = start.z - (mobile ? .04 : .07) * a
+    camera.position.set(start.x+Math.sin(yaw)*distance, start.y-.034*a, distance*Math.cos(yaw))
+    const down = Math.atan2(1.095-camera.position.y, distance+.22)
+    orientation.setFromEuler(angles.set(down, yaw*.81, 0))
+    camera.quaternion.slerpQuaternions(fromRotation,orientation,a)
+    storyShot(storyEye[Number(width < 500)],0,0,goal,orientation)
+    camera.position.lerp(goal,v.entry)
+    camera.quaternion.slerp(orientation,v.entry)
+    live.begin(camera.position,camera.quaternion)
+    deck.includeCards(live)
+    deck.includeInvocation(live)
+    if (v.entry < 1) live.box(-.57,1,-1.53,.57,1.46,-.88)
+    const top = MathUtils.lerp(dialogue || height,readingTop || height-(width<500 ? 264 : 236),v.entry)
+    const lens = MathUtils.lerp(initialFov, mobile ? 60 : 46, a)
+    constrainFrame(live.result,width,height,top,safe,MathUtils.lerp(lens,solution.fov,v.entry),
+      MathUtils.lerp(initialOffset*(1-a),solution.offset,v.entry),limited)
+    camera.fov = limited.fov
+    offset = limited.offset
+    camera.setViewOffset(width,height,0,offset,width,height)
+    const focal = height/(2*Math.tan(MathUtils.degToRad(camera.fov/2)))
+    frame.side = width/2-focal*live.result.maxX
+    frame.bottom = top-(height/2-offset-focal*live.result.minY)
+  }
+
   function establish() {
     intro = true
     if (mobile) goal.set(-0.12, 1.86, 1.18)
@@ -100,6 +150,7 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   function focus(next, isMobile, wideSpread = dense) {
+    invocation = null
     intro = freeLook = false
     deck = null
     x = push = 0
@@ -163,6 +214,7 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   function tick(dt, reduced) {
+    if (invocation) return invocationTick()
     if (deck) return storyTick(dt, reduced)
     if (station === 'overview' && keys.size) {
       freeLook = true
@@ -193,7 +245,7 @@ export function createAtelierCamera(camera, pointer) {
   }
 
   return {
-    tick, focus, establish, frameStory, setStoryBeat, setDialogueBounds, keys, frame,
+    tick, focus, establish, frameStory, invoke, setStoryBeat, setDialogueBounds, keys, frame,
     setViewport(cards, w, h) {
       stationDeck = cards
       width = w

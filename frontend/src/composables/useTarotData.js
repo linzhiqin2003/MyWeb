@@ -83,7 +83,8 @@ export async function consultTarotOracle(draw, options = {}) {
     }
   } catch (error) {
     // Cancellation belongs to the abandoned draw, never generate a substitute reading for it.
-    if (options.signal?.aborted) throw error;
+    if (error.response?.status === 400) error.rejected = true
+    if (options.signal?.aborted || error.rejected || error.interrupted) throw error;
   }
   return offlineScreenplay(draw);
 }

@@ -11,6 +11,22 @@ export class QualityGovernor {
 
   get fps() { return this.total ? Math.round(this.count * 1000 / this.total) : 0 }
 
+  headroom = 0
+  frames = 0
+  startDraw() { this.frames = this.headroom = 0 }
+  measureDraw(ms) {
+    this.frames++
+    this.headroom += Math.min(60, ms)
+  }
+  lockTier() {
+    const mean = this.headroom / this.frames
+    const next = mean > 29 ? 'low' : mean > 18.9 && this.level === 'high' ? 'medium' : this.level
+    if (this.frames < 10 || next === this.level) return false
+    this.level = next
+    this.fast = 0
+    return true
+  }
+
   sample(ms) {
     this.total += ms - this.samples[this.index]
     this.samples[this.index] = ms

@@ -50,7 +50,7 @@ test('manual cycle and index survive editing, IME guards, blank launch and ritua
   const { api, useTarotAtelier, data, close } = await loadAtelierFixture()
   const storage = new Map(),
     handlers = {}
-  let events, s, draw, commit, onEngine
+  let events, s, draw, commit, onEngine, invocationId
   const engineBooted = new Promise((resolve) => {
     onEngine = resolve
   })
@@ -64,7 +64,7 @@ test('manual cycle and index survive editing, IME guards, blank launch and ritua
   globalThis.makeEngine = (_, __, callbacks) => {
     events = callbacks
     onEngine()
-    return new Proxy({ placeCard: () => true }, { get: (o, key) => o[key] || (() => {}) })
+    return new Proxy({ placeCard: () => true, beginInvocation: (_, id) => { invocationId = id } }, { get: (o, key) => o[key] || (() => {}) })
   }
   t.mock.method(api, 'getCards', async () => ({ data: cards }))
   t.mock.method(api, 'getSpreads', async () => ({ data: spreads }))
@@ -147,6 +147,8 @@ test('manual cycle and index survive editing, IME guards, blank launch and ritua
   events.ceremonyDone('dealing')
   events.revealed(0)
   events.ceremonyDone('reveal')
+  assert.equal(s.phase, 'invoke')
+  events.ceremonyDone('invoke', invocationId)
   await flush()
   assert.equal(s.station, 'ritual')
   assert.equal(s.verdict, '倾向是')

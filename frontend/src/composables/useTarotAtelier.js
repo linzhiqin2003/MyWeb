@@ -3,6 +3,7 @@ import bgmUrl from '../assets/tarot-atelier/atelier-bgm.mp3?url'
 import { createAtelierAudio } from '../three/atelier/audio.js'
 import { observeAtelierViewport } from './atelierViewport.js'
 import { useRouter } from 'vue-router'
+import { invocationPlan } from '../three/atelier/invocationScript.js'
 import { buildReadingStory } from '../three/atelier/storyScript.js'
 import { spreadWhisper } from '../three/atelier/spreadRecommend.js'
 import { commitTarotReading, consultTarotOracle, offlineScreenplay, loadDailyOracle, loadTarotCatalog } from './useTarotData.js'
@@ -32,8 +33,8 @@ const whispers = {
 export function useTarotAtelier(props, root, canvas) {
   const router = useRouter()
   let director, listeners, unobserve, bounds, contextLost = false
-  let engine, pendingReplay, shuffled, dailyRequest, session = 0, alive = true
-  let prefetch, pendingResult, omitNarrative = false
+  let engine, pendingReplay, shuffled, dailyRequest, alive = true
+  let prefetch, omitNarrative = false, serial = 0
   let manualSpread = false, inspectionTimer
   const s = reactive({
     station: props.initialStation, ready: false, stage: 'loading', fallback: false,
@@ -44,6 +45,7 @@ export function useTarotAtelier(props, root, canvas) {
     cards: [], spreads: [], spread: null, drawn: [], daily: null, selected: null,
     journal: loadJournal(), result: null, expanded: false, busy: false, notice: '', exporting: false,
     storyBeats: [], storyIndex: 0, fullScroll: false, revealCue: '',
+    invocation: '', canSkip: false, instantOpening: false, awaitingBeat: false, clarifying: false,
     revealed: computed(() => s.drawn.filter(item => item.revealed).length),
     verdict: computed(() => VERDICT_META[s.result?.verdict]?.label || ''),
     tone: computed(() => TONE_META[s.result?.tone]?.label || ''),
@@ -51,7 +53,9 @@ export function useTarotAtelier(props, root, canvas) {
     activeTitle: computed(() => s.hover === 'master' ? '塔罗师 LZQ' : names[s.hover] || '林间观星阁'),
     whisper: computed(() => {
       if (s.notice) return s.notice
-      if (s.busy) return '烛火静了下来，牌面正在连成一句话……'
+      if (s.busy && s.station === 'daily') return '让它穿过这一圈晨昏。'
+      if (s.busy && s.station === 'yesno') return '听听两边的余音。'
+      if (s.busy) return '烛火静了下来。'
       if (s.station === 'ritual') {
         if (s.phase === 'select') return s.positionHint || spreadWhisper(s.spread)
         if (s.phase === 'reveal' && s.revealCue) return s.revealCue
@@ -88,6 +92,7 @@ export function useTarotAtelier(props, root, canvas) {
       return
     }
     const clamped = Math.max(0, Math.min(s.storyBeats.length - 1, index))
+    s.awaitingBeat = false
     s.storyIndex = clamped
     if (!s.expanded) return
     if (s.station !== 'ritual') {
@@ -114,7 +119,10 @@ export function useTarotAtelier(props, root, canvas) {
     if (!s.storyBeats.length) return
     const next = s.storyIndex + delta
     if (next < 0) return
-    if (next >= s.storyBeats.length) return
+    if (next >= s.storyBeats.length) {
+      if (s.result?.streaming) s.awaitingBeat = true
+      return
+    }
     applyStoryBeat(next)
   }
 
@@ -134,6 +142,7 @@ export function useTarotAtelier(props, root, canvas) {
   }
 
   function closeStory() {
+    s.awaitingBeat = false
     s.expanded = false
     s.fullScroll = false
     engine?.setStoryBeat(null)
@@ -159,7 +168,12 @@ export function useTarotAtelier(props, root, canvas) {
   }
 
   function cancelDraw() {
-    prefetch?.controller.abort()
+    if (prefetch) {
+      clearTimeout(prefetch.deadline)
+      clearTimeout(prefetch.holdTimer)
+      prefetch.controller?.abort()
+      director?.stopInvocation()
+    }
     prefetch = null
   }
 
@@ -171,8 +185,8 @@ export function useTarotAtelier(props, root, canvas) {
     clearTimeout(inspectionTimer)
     manualSpread = false
     shuffled = null
-    session++
-    pendingResult = null
+    s.invocation = ''
+    s.canSkip = s.instantOpening = s.awaitingBeat = s.clarifying = false
     s.aligning = false
     engine?.setStoryBeat(null)
     Object.assign(s, {
@@ -197,6 +211,9 @@ export function useTarotAtelier(props, root, canvas) {
     if (s.station === 'yesno') {
       engine?.setStation('yesno')
       engine?.setYesNoCard(null)
+    } else if (s.station === 'daily') {
+      engine?.setStation('daily')
+      engine?.setDailyCard(null)
     } else phase('listen')
   }
 
@@ -226,21 +243,21 @@ export function useTarotAtelier(props, root, canvas) {
     if (s.fallback) ceremonyDone('shuffle')
   }
 
-  function ceremonyDone(kind) {
+  function ceremonyDone(kind, id) {
     if (kind === 'shuffle' && s.phase === kind) phase('pick')
     if (kind === 'dealing' && s.phase === kind) phase('reveal')
     if (kind === 'reveal' && s.phase === kind && s.revealed === s.drawn.length) {
-      phase('reading')
-      finishDraw()
+      beginInvocation(prefetch)
     }
+    if (kind === 'invoke' && id === prefetch?.id && s.phase === 'invoke') releaseReading(prefetch)
     if (kind === 'daily' && s.aligning) {
       s.aligning = false
       const { card, reversed } = s.daily
       s.drawn = [{ card, reversed, revealed: true }]
     }
-    if (kind === 'yesno' && pendingResult) {
-      s.drawn[0].revealed = true
-      finishReading()
+    if (prefetch?.signalled && id === prefetch.id && kind === prefetch.companion) {
+      if (kind === 'yesno') s.drawn[0].revealed = true
+      releaseReading(prefetch)
     }
   }
 
@@ -313,7 +330,6 @@ export function useTarotAtelier(props, root, canvas) {
     const card = shuffleDeck(s.cards)[0]
     const reversed = rollReversed()
     s.drawn = [{ card, reversed, revealed: false }]
-    engine?.startWeighing(s.drawn[0])
     consult()
   }
 
@@ -331,57 +347,173 @@ export function useTarotAtelier(props, root, canvas) {
     }
   }
 
+  function planFor(ticket) {
+    const data = ticket.result || ticket.partial
+    return invocationPlan(ticket.journal.spreadName, ticket.journal.cards, data, ticket.replay)
+  }
+
+  function beginInvocation(ticket) {
+    if (!ticket || ticket !== prefetch || ticket.started) return
+    ticket.started = true
+    s.phase = 'invoke'
+    s.busy = !ticket.openingReady
+    const plan = planFor(ticket)
+    ticket.lines = plan.lines
+    s.invocation = plan.lines[0]
+    if (!engine) return releaseReading(ticket)
+    ticket.reduced = engine.beginInvocation(plan, ticket.id, !!ticket.openingReady, s.spread)
+    s.canSkip = !!(ticket.openingReady || ticket.reduced)
+  }
+
+  function invocationCue(id, act) {
+    const ticket = prefetch
+    if (!ticket || id !== ticket.id || s.phase !== 'invoke') return
+    s.invocation = act === 3 ? '有些话，值得慢一点说。' : ticket.lines[act]
+    if (act === 3 && !ticket.openingReady) ticket.holdTimer = setTimeout(() => timeout(ticket), 4000)
+  }
+
+  function skipInvocation() {
+    if (s.phase !== 'invoke' || !s.canSkip || !prefetch || prefetch.skipped) return
+    prefetch.skipped = true
+    s.canSkip = false
+    engine?.skipInvocation()
+  }
+
+  function openingReady(ticket) {
+    if (ticket.openingReady) return
+    ticket.openingReady = true
+    clearTimeout(ticket.deadline)
+    clearTimeout(ticket.holdTimer)
+    if (ticket.companion) return signalCompanion(ticket)
+    if (ticket.started && !ticket.released) {
+      s.busy = false
+      s.canSkip = !ticket.skipped && !s.fallback
+      if (engine) engine.notifyOpeningReady(ticket.id)
+      else releaseReading(ticket)
+    }
+  }
+
+  function refreshStory(beats) {
+    const current = s.currentBeat?.id
+    const index = beats.findIndex(beat => beat.id === current)
+    // A final fallback can differ from the validated captions already read.
+    // Keep the live subtitle and page intact without editing the signed result.
+    if (index >= 0 && beats[index].text !== s.currentBeat.text)
+      beats[index] = { ...beats[index], text: s.currentBeat.text }
+    s.storyBeats = beats
+    s.storyIndex = Math.max(0, index)
+    if (s.awaitingBeat && s.storyIndex + 1 < beats.length) stepStory()
+    if (!s.result.streaming) s.awaitingBeat = false
+  }
+
   function progress(ticket, key, value) {
-    if (ticket !== prefetch) return
+    if (ticket !== prefetch || ticket.result || ticket.controller.signal.aborted) return
     const part = ticket.partial
     if (key === 'beats' || key === 'connections') part[key].push(value)
     else if (key === 'closing') part.advice = value
     else part[key] = value
-    if (ticket.revealed && part.opening) showPartial(ticket)
+    if (ticket.started && !ticket.released && (key === 'diagnostics' || key === 'connections'))
+      engine?.updateInvocation(ticket.id, planFor(ticket))
+    if (key === 'opening' && value?.trim()) openingReady(ticket)
+    if (ticket.released && !ticket.finalized && part.opening) showPartial(ticket)
   }
 
   function showPartial(ticket) {
     const initial = !s.result
     s.busy = false
     s.result = { ...ticket.partial, ...ticket.journal }
-    s.storyBeats = storyFor(s.result)
-    if (initial) startStory(s.storyBeats)
+    if (initial) startStory()
+    else refreshStory(storyFor(s.result))
   }
 
-  // The ticket itself is the draw token. Cancellation must also reject late transports
-  // that ignore AbortSignal, including an already resolved promise awaiting reveal.
-  function prepareDraw() {
+  function timeout(ticket) {
+    if (ticket !== prefetch || ticket.openingReady) return
+    if (s.paused) {
+      ticket.expired = true
+      return
+    }
+    ticket.controller.abort()
+    complete(ticket, offlineScreenplay(ticket.request))
+  }
+
+  function complete(ticket, result) {
+    if (ticket !== prefetch || ticket.result) return
+    ticket.result = result
+    ticket.story = storyFor({ ...result, ...ticket.journal })
+    if (ticket.started && !ticket.released) engine?.updateInvocation(ticket.id, planFor(ticket))
+    openingReady(ticket)
+    if (ticket.companion) signalCompanion(ticket)
+    if (ticket.released) finalizeOnce(ticket)
+  }
+
+  // A scale needs the signed verdict. The armillary can already release
+  // on the validated opening. Neither station sends its own second request.
+  function signalCompanion(ticket) {
+    if (ticket.signalled || (ticket.companion === 'yesno' && !ticket.result)) return
+    ticket.signalled = true
+    if (!engine) ceremonyDone(ticket.companion, ticket.id)
+    else if (ticket.companion === 'yesno') engine.setYesNoVerdict(ticket.result.verdict)
+    else engine.finishConjunction()
+  }
+
+  function prepareDraw(companion = '') {
     cancelDraw()
-    const ticket = { ...snapshotDraw(), controller: new AbortController(), result: null }
+    const ticket = {
+      ...snapshotDraw(), id: ++serial, controller: new AbortController(), companion,
+      result: null, started: false, openingReady: false, released: false, finalized: false,
+    }
     ticket.partial = { schema: 3, schema_version: 3, streaming: true, beats: [], connections: [] }
     prefetch = ticket
+    if (companion === 'yesno') engine?.startWeighing(s.drawn[0], ticket.id)
+    if (companion === 'conjunction') engine?.startConjunction(ticket.id)
     const signal = ticket.controller.signal
-    ticket.ready = consultTarotOracle(ticket.request, { persist: false, signal, onEvent: (k,v) => progress(ticket,k,v) })
-      .catch(() => signal.aborted ? null : offlineScreenplay(ticket.request))
+    ticket.deadline = setTimeout(() => timeout(ticket), 14000)
+    consultTarotOracle(ticket.request, { persist: false, signal, onEvent: (k,v) => progress(ticket,k,v) })
       .then(result => {
-        if (prefetch !== ticket) return
-        ticket.result = result
-        ticket.story = storyFor({ ...result, ...ticket.journal })
+        if (!signal.aborted) complete(ticket, result)
+      }, error => {
+        if (signal.aborted || prefetch !== ticket) return
+        if (error.rejected || (ticket.companion === 'yesno' && ticket.partial.opening)) {
+          restart()
+          s.notice = '这次无法解读，请核对问题和牌阵。'
+        } else if (ticket.partial.opening) {
+          // Preserve every published sentence. Local notes require an explicit choice.
+          ticket.partial.interrupted = true
+          ticket.partial.streaming = false
+          if (ticket.released) showPartial(ticket)
+        } else timeout(ticket)
       })
   }
 
-  async function finishDraw() {
-    const ticket = prefetch
-    if (!ticket || ticket.revealed) return
-    ticket.revealed = true
-    if (!ticket.result) {
-      s.busy = true
-      engine?.setDrama('divine')
-      if (ticket.partial.opening) showPartial(ticket)
-      await ticket.ready
-    }
-    if (prefetch !== ticket) return
-    prefetch = null
+  function useLocalNotes() {
+    if (!prefetch?.partial?.interrupted) return
+    const local = offlineScreenplay(prefetch.request)
+    s.result = { ...s.result, folio: local.folio, offline: true, source: 'offline', localNotes: true }
+  }
+
+  function releaseReading(ticket) {
+    if (!ticket || prefetch !== ticket || ticket.released || !ticket.openingReady) return
+    ticket.released = true
+    s.canSkip = false
+    s.invocation = ''
+    s.instantOpening = !!ticket.result || ticket.skipped
+    if (!ticket.companion) phase('reading')
+    if (ticket.replay) {
+      s.result = ticket.result
+      if (s.result.clarifier) engine?.showClarifier(s.result.clarifier, false)
+      engine?.setTone(s.result.tone)
+      startStory()
+    } else if (ticket.result) finalizeOnce(ticket)
+    else showPartial(ticket)
+  }
+
+  function finalizeOnce(ticket) {
+    if (ticket !== prefetch || !ticket.released || ticket.finalized) return
+    ticket.finalized = true
     const { request, result, journal } = ticket
     const publicResult = { ...result }
     delete publicResult.receipt
-    pendingResult = { ...publicResult, ...journal }
-    const record = finishReading(ticket.story)
+    const record = finishReading({ ...publicResult, ...journal }, ticket.story)
     if (result.reading_id == null && result.source !== 'offline' && [2,3].includes(result.schema)) {
       commitTarotReading(request, result, record?.id).then(id => {
         if (!record || !id) return
@@ -394,26 +526,14 @@ export function useTarotAtelier(props, root, canvas) {
     }
   }
 
-  async function consult() {
+  function consult() {
     if (s.station === 'ritual' || s.busy || s.result || !s.drawn.length) return
     s.busy = true
     engine?.setDrama('divine')
-    const token = session
-    const { request, journal } = snapshotDraw()
-    const result = await consultTarotOracle(request)
-    if (token !== session) return
-    const publicResult = { ...result }
-    delete publicResult.receipt
-    pendingResult = { ...publicResult, ...journal }
-    if (request.mode === 'yesno') {
-      if (s.fallback) ceremonyDone('yesno')
-      else engine.setYesNoVerdict(result.verdict)
-    } else finishReading()
+    prepareDraw(s.station === 'daily' ? 'conjunction' : 'yesno')
   }
 
-  function finishReading(prepared) {
-    const result = pendingResult
-    pendingResult = null
+  function finishReading(result, prepared) {
     s.busy = false
     engine?.setTone(result.tone)
     let record
@@ -425,9 +545,8 @@ export function useTarotAtelier(props, root, canvas) {
     s.result = record || result
     if (!streaming) startStory(prepared)
     else {
-      s.storyBeats = prepared || storyFor(s.result)
+      refreshStory(prepared || storyFor(s.result))
       omitNarrative = !s.storyBeats.some(b => b.kind === 'narrative')
-      if (s.storyIndex >= s.storyBeats.length) applyStoryBeat(0)
     }
     return record
   }
@@ -437,8 +556,12 @@ export function useTarotAtelier(props, root, canvas) {
     engine?.setCodexCard(card)
   }
 
-  function replay(entry) {
-    pendingReplay = entry
+  function replay(entry, { invoke = false } = {}) {
+    pendingReplay = { entry, invoke }
+    if (s.station === 'ritual') {
+      reset()
+      return enter()
+    }
     go('ritual')
   }
 
@@ -455,16 +578,20 @@ export function useTarotAtelier(props, root, canvas) {
     if (!s.cards.length) return
     if (s.station === 'codex') inspect(s.selected || s.cards[0])
     if (s.station === 'ritual' && pendingReplay) {
-      const entry = pendingReplay
+      const { entry, invoke } = pendingReplay
       pendingReplay = null
       const spread = s.spreads.find(x => x.name === entry.spreadName) || s.spreads.find(x => x.card_count === entry.cards.length)
       s.spread = spread
       s.silent = Boolean(entry.silent)
       s.question = s.silent ? '' : entry.question
-      s.result = entry
       s.drawn = entry.cards.map(c => ({ card: s.cards.find(x => x.name === c.name) || c, reversed: c.reversed, revealed: true }))
+      engine?.replayJournalReading(spread, entry.cards, invoke)
+      if (invoke) {
+        prefetch = { id: ++serial, journal: entry, result: entry, replay: true, openingReady: true }
+        return beginInvocation(prefetch)
+      }
       s.phase = 'reading'
-      engine?.replayJournalReading(spread, entry.cards)
+      s.result = entry
       if (entry.clarifier) engine?.showClarifier(entry.clarifier, false)
       engine?.setTone(entry.tone)
       startStory()
@@ -472,6 +599,7 @@ export function useTarotAtelier(props, root, canvas) {
   }
 
   function select(kind, index) {
+    if (s.clarifying) return
     if (s.menu) { s.menu = false; return }
     if (s.station === 'overview') go(kind === 'master' ? 'ritual' : kind)
     else if (kind === 'preview' && s.phase === 'select' && index >= 0 && index < s.spread.card_count) {
@@ -488,6 +616,12 @@ export function useTarotAtelier(props, root, canvas) {
 
   function onKey(e) {
     if (e.defaultPrevented || e.isComposing || s.composing || e.keyCode === 229) return
+    if (s.phase === 'invoke' && !s.menu && (e.key === ' ' || e.key === 'Enter') &&
+        !e.target?.closest?.('.at-top, .at-menu')) {
+      e.preventDefault()
+      if (!e.repeat) skipInvocation()
+      return
+    }
     if (s.phase === 'select' && !s.menu && !s.indexOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const editable = 'input, textarea, [contenteditable]'
       if (e.target?.matches?.(editable) || globalThis.document?.activeElement?.matches(editable)) return
@@ -499,6 +633,7 @@ export function useTarotAtelier(props, root, canvas) {
     if (s.menu) s.menu = false
     else if (s.indexOpen) s.indexOpen = false
     else if (s.fullScroll) s.fullScroll = false
+    else if (s.clarifying) go('overview')
     else if (s.expanded) closeStory()
     else go('overview')
   }
@@ -528,9 +663,10 @@ export function useTarotAtelier(props, root, canvas) {
 
   Object.assign(s, {
     go, choose, shuffle, pick, pickNext, undo, reveal, revealAll, restart, turnDaily, askYesNo, consult,
-    cycleSpread,
+    cycleSpread, skipInvocation, useLocalNotes,
     inspect, replay, changeJournal, download, stepStory, jumpStory, jumpStoryToCard,
     replayStory: () => startStory(), closeStory, reopenStory, setSpeaking,
+    waitForBeat(value) { engine?.waitForBeat(value) },
     triggerSpeakPulse(last) { engine?.triggerSpeakPulse(last) },
     skipShuffle() { if (s.phase === 'shuffle') engine?.skipShuffle() },
     rotate() { engine?.rotateCard(Math.PI / 0.014, 0) },
@@ -551,7 +687,10 @@ export function useTarotAtelier(props, root, canvas) {
   function syncPause() {
     s.paused = contextLost || Boolean(globalThis.document?.hidden)
     director.setPaused(s.paused)
+    if (!s.paused && prefetch?.expired) timeout(prefetch)
   }
+  watch(() => s.continuation === 'followup', value => engine?.attend(value))
+  watch(() => s.phase === 'invoke', value => director?.duck('invoke', value))
   watch(() => s.phase === 'shuffle', value => director?.duck('shuffle', value))
   watch(() => s.expanded, value => director?.duck('reading', value))
   watch(() => s.busy, value => director?.duck('busy', value))
@@ -606,7 +745,7 @@ export function useTarotAtelier(props, root, canvas) {
             engine.setDialogueBounds(bounds)
           },
           streamed(ok) { if (alive) s.stage = ok ? '1' : 'partial' },
-          ceremonyDone, revealed, cycleSpread,
+          ceremonyDone, revealed, cycleSpread, invocationCue,
           ceremonyCue: kind => { s.cue = kind },
           contextLost: value => { contextLost = value; syncPause() },
           select, hover: id => { s.hover = id }, error: fallback,

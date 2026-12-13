@@ -9,7 +9,7 @@ const harmonics = [0.032, 0.016, 0.010, 0.005]
 
 export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), onState = () => {} } = {}) {
   let ctx, master, noise, muted = false, paused = false, disposed = false
-  const active = new Set()
+  const active = new Set(), invocation = new Set()
   let room, air, lastBrush = -1, lastChime = -1
   const voices = new Float64Array(2)
   try { muted = localStorage.getItem(STORAGE_KEY) === '1' } catch { /* private browsing */ }
@@ -181,7 +181,12 @@ export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), on
     room.level.disconnect()
     room = null
   }
+  function stopInvocation() {
+    for (const node of invocation) node.stop()
+    invocation.clear()
+  }
   function stop() {
+    stopInvocation()
     voices.fill(0)
     lastBrush = lastChime = -1
     for (const node of active) node.stop()
@@ -196,16 +201,16 @@ export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), on
     try { localStorage.setItem(STORAGE_KEY, muted ? '1' : '0') } catch { /* private browsing */ }
   }
 
-  function envelope(source, output, when, volume, attack, decay) {
+  function envelope(source, output, when, volume, attack, decay, group = active) {
     const gain = ctx.createGain()
     const end = when + attack + decay
     gain.gain.setValueAtTime(0.0001, when)
     gain.gain.linearRampToValueAtTime(volume, when + attack)
     gain.gain.exponentialRampToValueAtTime(0.0001, end)
     output.connect(gain).connect(master)
-    active.add(source)
+    group.add(source)
     source.onended = () => {
-      active.delete(source)
+      group.delete(source)
       source.disconnect()
       if (output !== source) output.disconnect()
       gain.disconnect()
@@ -213,11 +218,11 @@ export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), on
     source.start(when)
     source.stop(end + 0.01)
   }
-  function tone(when, hz, volume, attack, decay, to = 0) {
+  function tone(when, hz, volume, attack, decay, to = 0, group) {
     const osc = ctx.createOscillator()
     osc.frequency.setValueAtTime(hz, when)
     if (to) osc.frequency.exponentialRampToValueAtTime(to, when + decay * 0.75)
-    envelope(osc, osc, when, volume, attack, decay)
+    envelope(osc, osc, when, volume, attack, decay, group)
   }
   function play(notes, gains, attack, decay, spacing = 0) {
     if (!ready()) return
@@ -236,6 +241,25 @@ export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), on
   }
 
   return {
+    stopInvocation,
+    invocationCue(name, color) {
+      if (!ready()) return
+      const now = ctx.currentTime
+      const weight = color === 'Earth' ? 1.24 : color === 'Fire' ? 1.16 : 1
+      const sustain = color === 'Water' ? 1.23 : color === 'Air' ? .82 : 1
+      if (name === 'bowl') tone(now,110,.036*weight,.18,2.9*sustain,0,invocation)
+      if (name === 'halo') tone(now,221.1,.015,.12,2.2*sustain,0,invocation)
+      if (name === 'open') tone(now,980,.021,.012,.24,640,invocation)
+      if (name === 'link' || name === 'glint') tone(now,name === 'link' ? 659.25 : 880,.012,.025,.86*sustain,0,invocation)
+      if (name === 'rise' || name === 'lock') {
+        const notes = name === 'rise' ? chord : motif
+        for (let i=0; i<3; i++) tone(now+i*.12,notes[i],harmonics[i]*.72,.14,1.65*sustain,0,invocation)
+      }
+      if (name === 'land') {
+        tone(now,135,.049*weight,.012,.35,58,invocation)
+        tone(now,552.5,.019,.03,1.85*sustain,0,invocation)
+      }
+    },
     prepare, unlock, stop, setMuted, duck, state, isMuted: () => muted,
     setPaused(value) {
       if (disposed || paused === value) return

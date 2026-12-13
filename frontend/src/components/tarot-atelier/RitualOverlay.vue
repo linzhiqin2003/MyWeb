@@ -1,6 +1,7 @@
 <script setup>
 import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from './AtelierIcons.vue'
+import InvocationCinema from './InvocationCinema.vue'
 import ShuffleCinema from './ShuffleCinema.vue'
 import QuestionBar from './QuestionBar.vue'
 
@@ -67,6 +68,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
     </nav>
   </QuestionBar>
   <ShuffleCinema v-else-if="s.phase === 'shuffle'" :beat="s.cue" :spread="s.spread" @skip="s.skipShuffle" />
+  <InvocationCinema v-else-if="s.phase === 'invoke'" />
   <div v-else-if="!s.expanded" class="at-actions" :class="{ 'at-picking': s.phase === 'pick' }">
     <button v-if="s.drawn.length && !s.drawn.some((item) => item.queued || item.revealed)" @click="s.undo()">
       撤销上张

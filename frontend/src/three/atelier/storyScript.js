@@ -92,7 +92,7 @@ export function buildReadingStory({ result, drawn = [], spread = null, station =
     const name = card.name_cn || card.name || `第 ${index + 1} 张`
     const orientation = reversed ? '逆位' : '正位'
     const line = screenplay?.get(index)
-    if (result.streaming && !line) return
+    if ((result.streaming || result.interrupted) && !line) return
     const emotion = line ? (Object.hasOwn(emotionPose, line.emotion) ? line.emotion : 'observe')
       : reversed ? 'remember' : 'observe'
     let text = line?.text
@@ -139,7 +139,7 @@ export function buildReadingStory({ result, drawn = [], spread = null, station =
 
   // Finale beat: Parting candlelight words
   const advice = (result.advice || '').trim()
-  if (!advice && result.streaming) return beats
+  if (!advice && (result.streaming || result.interrupted)) return beats
   beats.push({
     id: 'advice',
     kind: 'advice',

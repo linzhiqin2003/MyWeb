@@ -193,6 +193,7 @@ export function createReadingThreads(scene) {
   const silk = new T.MeshBasicMaterial({ color: 0xffce73, transparent: true, opacity: .9,
     depthWrite: false, blending: T.AdditiveBlending, toneMapped: false })
   const ring = new T.Mesh(new T.RingGeometry(.171, .174, 80).rotateX(-Math.PI/2), silk.clone())
+  ring.material.forceSinglePass = silk.forceSinglePass = true
   ring.material.side = T.DoubleSide
   const strands = Array.from({ length: 2 }, () => {
     const geometry = new T.BufferGeometry()

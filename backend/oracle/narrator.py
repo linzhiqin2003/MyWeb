@@ -226,7 +226,12 @@ def generate(brief, metrics=None, source=None):
     rejected = {}
     drafts = {}
     metrics["content_none"] = True
-    yield "diagnostics", brief["diagnostics"]
+    # A transport-only projection. The brief and document are both hashed for /commit/.
+    links = [
+        {"kind": link["kind"], "card_indices": list(link["card_indices"])}
+        for link in brief["connections"]
+    ]
+    yield "diagnostics", {**brief["diagnostics"], "invocation": {"links": links}}
     pos = 0
     if brief["frame"]["risks"]:
         origins["opening", None] = "boundary"

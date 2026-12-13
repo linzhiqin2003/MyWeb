@@ -31,18 +31,20 @@ function offer() {
 </script>
 
 <template>
-  <div class="at-scrim at-modal-wrap" @click.self="s.fullScroll = false">
+  <div class="at-scrim at-modal-wrap" :class="{ 'at-conversation': s.asking }" @click.self="s.fullScroll = false">
     <article class="at-panel at-full-scroll" role="dialog" aria-modal="true" aria-label="神谕全文">
       <header class="at-row">
         <h2>{{ s.result.spreadNameCn }} {{ s.verdict }}</h2>
         <button class="at-icon" aria-label="关闭全文" @click="s.fullScroll = false"><Icon name="close" /></button>
       </header>
       <div ref="content" class="at-scroll">
-        <template v-if="s.result.streaming">
-          <p class="at-gold">{{ s.result.opening }}</p>
-          <p role="status">正在写下这副牌的长解，写好后会在这里展开。</p>
+        <template v-if="s.result.streaming || s.result.interrupted">
+          <p v-for="beat in s.storyBeats" :key="beat.id">{{ beat.text }}</p>
+          <button v-if="s.result.interrupted && !s.result.localNotes" @click="s.useLocalNotes">
+            解读中断，查看离线牌典参考
+          </button>
         </template>
-        <ReadingFolio v-else :reading="s.result" />
+        <ReadingFolio v-if="s.result.localNotes || (!s.result.streaming && !s.result.interrupted)" :reading="s.result" />
         <template v-if="interactive">
           <div v-if="s.asking && s.result.followups.length < 3" class="at-after">
             <button v-for="q in s.result.suggestions" :key="q" :disabled="!!s.continuation" @click="ask(q)">
@@ -103,10 +105,10 @@ function offer() {
       </div>
       <footer class="at-row at-scroll-foot">
         <div class="at-scroll-exports">
-          <button class="at-d-btn" :disabled="s.exporting || s.result.streaming" @click="s.download('png')">
+          <button class="at-d-btn" :disabled="s.exporting || s.result.streaming || s.result.interrupted" @click="s.download('png')">
             <Icon name="download" :size="15" /> 保存长图
           </button>
-          <button class="at-d-btn" :disabled="s.exporting || s.result.streaming" @click="s.download('txt')">
+          <button class="at-d-btn" :disabled="s.exporting || s.result.streaming || s.result.interrupted" @click="s.download('txt')">
             <Icon name="download" :size="15" /> 保存文本
           </button>
         </div>
@@ -115,3 +117,13 @@ function offer() {
     </article>
   </div>
 </template>
+
+<style scoped>
+.at-conversation { background: linear-gradient(90deg, transparent, #06100e88); justify-content: end }
+.at-conversation .at-full-scroll { width: min(46vw, 610px) }
+@media (max-width: 840px) {
+  .at-conversation { align-items: end; background: linear-gradient(transparent, #06100e99) }
+  .at-conversation .at-full-scroll { width: 100%; max-height: min(64dvh, 100%) }
+  .at-keyboard .at-conversation .at-full-scroll { max-height: 100% }
+}
+</style>

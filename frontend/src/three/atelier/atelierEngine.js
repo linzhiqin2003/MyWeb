@@ -15,6 +15,7 @@ import { createStations } from './stations3D.js'
 import { createCardDeck } from './cardDeck3D.js'
 import { createAtelierCamera } from './atelierCamera.js'
 import { createCeremony, ORBIT_START, orbitPhase } from './ceremony.js'
+import { createInvocation, advanceInvocation, skipInvocation as requestSkip } from './invocationScript.js'
 import { QualityGovernor } from './qualityGovernor.js'
 
 const backgrounds = {
@@ -137,7 +138,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
         deck.setDailyCard(daily.card, daily.reversed)
         audio.playZenithChime()
       } else if (kind === 'yesno') audio.playVerdictBell()
-      events.ceremonyDone(kind)
+      events.ceremonyDone(kind, companionId)
     },
     ceremonyCue(kind) {
       events.ceremonyCue(kind)
@@ -155,6 +156,9 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       }
     },
   })
+  let companionId = 0
+  let invocation = null, invoked = false, attention = -1, waiting = -1, clarification = null
+  let afterglow = -1, doubleRing = false, minSide = Infinity, minBottom = Infinity
   let lastFanTop = 0, shuffleFrame = 0
   let linkedCard = -1, spreads = [], hoverStation = '', lastBrass = -Infinity
   let scroll = 0, lastWheel = -Infinity, wheeled = false
@@ -182,7 +186,8 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     quality()
     deck?.layout(mobile, width < 500)
     rail.setViewport(deck, width, height)
-    if (listening()) rail.framePreview(deck, width, height)
+    if (invocation) rail.invoke(invocation, mobile)
+    else if (listening()) rail.framePreview(deck, width, height)
     else if (reading) rail.frameStory(deck, width, height)
     else if (ceremony.phase === 'shuffle' && ceremony.time < ORBIT_START && !reduced.matches) {
       rail.focus(station, mobile)
@@ -203,12 +208,69 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     }
   }
 
+  function beginInvocation(plan, id, ready, spread) {
+    if (governor.lockTier()) quality()
+    stats.invocationTier = governor.level === 'high' ? (mobile ? 'high-mobile' : 'high-desktop') : governor.level
+    stats.invocationMode = plan.grand ? 'C' : 'B'
+    minSide = minBottom = Infinity
+    greeting = glance = nodDelay = 0
+    invoked = true
+    reading = false
+    const v = invocation = createInvocation(plan, reduced.matches, id, ready)
+    deck.setRitualState('invoke',spread)
+    deck.invoke(v,governor.level)
+    rail.invoke(v,mobile)
+    ceremony.start('invoke')
+    stations.setDrama('divine')
+    return v.reduced
+  }
+
+  function score(v, dt) {
+    const last = v.time, act = v.act
+    const { plan } = v
+    advanceInvocation(v,dt)
+    if (act !== v.act && (v.skipTime < 0 || v.holding)) {
+      stats.invocationAct = v.act === 3 ? 'hold' : String(v.act + 1)
+      events.invocationCue(v.id,v.act)
+      master.setPose(v.act === 3 ? 'witness' : v.reduced || v.act === 0 ? 'meditate' : v.act === 1 ? 'conduct' : 'bless')
+    }
+    const fx = ceremony.fx
+    fx.draw = 1
+    fx.intensity = .18+.58*v.light
+    fx.sync = v.reduced ? 1 : 1-v.orbit*.42
+    fx.swell = 1 + (v.reduced ? 0 : v.light*((plan.element === 'Fire' ? .66 : .49)-.36*v.orbit))
+    fx.curl = v.reduced ? 0 : .86*v.light
+    fx.rotation = v.reduced ? 0 : -.32-.43*v.orbit
+    if (v.reduced || v.skipTime >= 0) return
+    master.setOrbit(v.orbit*(plan.grand ? 1.45 : 1.12))
+    const t = v.time
+    if (last < .22 && t >= .22) audio.invocationCue('bowl',plan.element)
+    if (last < .65 && t >= .65) audio.invocationCue('halo',plan.element)
+    if (last < plan.rise && t >= plan.rise) audio.invocationCue('open',plan.element)
+    if (last < plan.rise+.6 && t >= plan.rise+.6) audio.invocationCue('rise',plan.element)
+    for (let i=0; i<plan.links.length; i++) {
+      const cue = plan.rise+1.22+.41*i
+      if (last < cue && t >= cue) audio.invocationCue('link',plan.element)
+    }
+    if (last < plan.glint && t >= plan.glint) {
+      master.triggerGlassesGlint()
+      audio.invocationCue('glint',plan.element)
+    }
+    if (last < plan.bless && t >= plan.bless) audio.invocationCue('lock',plan.element)
+    if (v.done) {
+      afterglow = 0
+      doubleRing = plan.grand
+      audio.invocationCue('land',plan.element)
+    }
+  }
+
   function tick(now) {
     const elapsed = previous ? now - previous : 16.67
     previous = now
     const dt = Math.min(0.08, elapsed / 1000)
     const still = reduced.matches
-    if (governor.sample(elapsed)) quality()
+    if (ceremony.phase === 'dealing' || ceremony.phase === 'reveal') governor.measureDraw(elapsed)
+    if (!invocation && governor.sample(elapsed)) quality()
     const before = ceremony.time
     // Sample the scripted poses on the visible clock. Capping a long frame
     // here would stretch the score, whereas spring integration needs the cap.
@@ -216,6 +278,28 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     const scoreDelta = shuffling && shuffleFrame ? Math.max(0, now - shuffleFrame) / 1000 : dt
     if (shuffling) shuffleFrame = Math.max(shuffleFrame, now)
     ceremony.tick(scoreDelta, still)
+    if (invocation) score(invocation, elapsed/1000)
+    const fx = ceremony.fx
+    fx.ripple = -1
+    if (afterglow >= 0) {
+      afterglow += dt
+      fx.ripple = afterglow/.68
+      fx.double = doubleRing
+      fx.swell += .52*Math.sin(Math.PI*Math.min(1,afterglow/.43))
+      if (afterglow > .68) afterglow = -1
+    }
+    if (attention >= 0) {
+      attention += dt
+      fx.swell += .06*Math.min(1,attention/.21)*Math.exp(-Math.max(0,attention-.5))
+    }
+    if (waiting >= 0) {
+      const last = waiting
+      waiting += dt
+      if (last < .8 && waiting >= .8) {
+        master.triggerNod()
+        deck.waitForBeat(true)
+      }
+    }
     if (ceremony.phase === 'shuffle') {
       if (ceremony.time >= 0.32) deck.storyBounds(width, true)
       if (before < 0.16 && ceremony.time >= 0.16 && !still) {
@@ -232,13 +316,22 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     deck.tick(dt, still)
     if (station === 'codex' && stats.codexPose !== deck.codexPose) stats.codexPose = deck.codexPose
     rail.tick(dt, still)
+    if (invocation) {
+      minSide = Math.min(minSide,rail.frame.side)
+      minBottom = Math.min(minBottom,rail.frame.bottom)
+    }
     if (mobile && ceremony.phase === 'pick') {
       const top = Math.floor(rail.frame.fanTop)
       if (lastFanTop !== top) root.style.setProperty('--fan-top', (lastFanTop = top) + 'px')
     }
     glance = Math.max(0, glance - dt)
     const live = deck.live
-    if (reading) master.directGaze(dt, live.mesh?.position, deck.positionAt(linkedCard), camera.position, still)
+    if (invocation) {
+      const lookUp = invocation.act === 2 || (invocation.act === 1 && invocation.orbit > .65)
+      master.setLookTarget(lookUp ? camera.position : velvet)
+    }
+    else if (waiting >= .8 || attention >= .24 || clarification) master.setLookTarget(live.mesh?.position || velvet)
+    else if (reading) master.directGaze(dt, live.mesh?.position, deck.positionAt(linkedCard), camera.position, still)
     else if (listening()) {
       const lookingDown = ceremony.phase === 'select' && nodDelay <= 0 && ceremony.time < 1.48
       master.setLookTarget(lookingDown ? velvet : camera.position)
@@ -246,12 +339,31 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     else if (hoverStation === 'master') master.setLookTarget(camera.position)
     else if (ceremony.phase === 'reveal' || glance > 0) master.setLookTarget(live.mesh?.position)
     else if (ceremony.phase !== 'shuffle') master.setLookTarget(live.hover)
-    const directed = reading || still || ceremony.phase === 'shuffle'
+    const directed = reading || invocation || still || ceremony.phase === 'shuffle'
     master.tick(dt, directed ? 0 : pointer.x, directed ? 0 : pointer.y, still)
     stations.tick(dt, still, governor.level === 'low', ceremony.fx, live)
     if (ceremony.phase === 'yesno' && answer && (stations.settling || stations.settled) && !answer.shown) {
       answer.shown = true
       deck.setYesNoCard(answer.card, answer.reversed, !still)
+    }
+    if (invocation?.done) {
+      const id = invocation.id
+      invocation = null
+      stats.invokeSide = minSide.toFixed(2)
+      stats.invokeBottom = minBottom.toFixed(2)
+      delete stats.invocationAct
+      events.ceremonyDone('invoke',id)
+    }
+    if (clarification && deck.clarifierLanded) {
+      const finish = clarification
+      clarification = null
+      deck.finishClarifier()
+      finish()
+    }
+    if (ceremony.phase === 'conjunction' && stations.conjoined) {
+      audio.playZenithChime()
+      ceremony.start('')
+      events.ceremonyDone('conjunction',companionId)
     }
     ceremony.finishFrame(deck, stations, still)
     renderer.render(scene, camera)
@@ -273,6 +385,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   }
 
   function focusStation(next = station) {
+    if (invocation) return
     if (listening()) rail.framePreview(deck, width, height)
     else if (!reading && ceremony.phase !== 'shuffle') rail.focus(next, mobile)
   }
@@ -281,7 +394,13 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     beatKind = ''
     daily = answer = null
     glance = nodDelay = 0
-    audio.stop()
+    if (invoked) audio.stopInvocation()
+    else audio.stop()
+    invoked = false
+    invocation = clarification = null
+    afterglow = attention = waiting = -1
+    delete stats.invocationAct
+    delete stats.invocationMode
     ceremony.start('')
     stations.reset()
     master?.setSpeaking(false)
@@ -557,7 +676,45 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       deck?.setSpreads(catalog)
       if (listening()) rail.framePreview(deck, width, height)
     },
+    beginInvocation,
+    notifyOpeningReady(id) { if (invocation?.id === id) invocation.ready = true },
+    updateInvocation(id, plan) {
+      if (invocation?.id !== id) return
+      invocation.plan = plan
+      deck.invoke(invocation,governor.level)
+    },
+    skipInvocation() {
+      if (requestSkip(invocation)) {
+        audio.stopInvocation()
+        master.endShuffle()
+      }
+    },
+    waitForBeat(active) {
+      waiting = active ? 0 : -1
+      if (!active) deck?.waitForBeat(false)
+    },
+    attend(active) {
+      attention = active ? 0 : -1
+      if (active) master.triggerNod()
+      master.setPose(active ? 'think' : 'guide')
+    },
+    startConjunction(id) {
+      companionId = id
+      ceremony.start('conjunction')
+      stations.startConjunction()
+    },
+    finishConjunction: stations.finishConjunction,
+    startClarifier(card, targets) {
+      deck.setSpotlight()
+      deck.startClarifier(card, targets)
+      master.setPose('witness')
+    },
+    confirmClarifier(data, done) {
+      clarification = data ? done : null
+      deck.confirmClarifier(data)
+    },
     setRitualState(phase, spread) {
+      if (phase === 'dealing') governor.startDraw()
       greeting = 0
       if (phase === 'select' || phase === 'question') {
         if (!listening() && ceremony.phase) resetCeremony()
@@ -574,7 +731,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       ceremony.start(phase)
       reading = phase === 'reading'
       if (reading) {
-        rail.frameStory(deck, width, height)
+        rail.frameStory(deck, width, height, invoked)
         stations.setDrama('story')
         master.setPose('guide')
       } else if (phase === 'shuffle') {
@@ -616,7 +773,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       beatKind = beat?.kind || ''
       rail.setStoryBeat(beat)
       linkedCard = beat?.linksTo?.[0] ?? -1
-      if (!closing) ceremony.setBeat(beatKind, omitNarrative)
+      if (!closing) ceremony.setBeat(beatKind, omitNarrative && !invoked && !reduced.matches)
       if (!beat) {
         deck?.setSpotlight()
         master?.setLookTarget(null)
@@ -654,7 +811,8 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       ceremony.start('daily')
       stations.alignArmillary()
     },
-    startWeighing(item) {
+    startWeighing(item, id) {
+      companionId = id
       answer = { ...item, shown: false }
       deck.preload(item.card)
       ceremony.start('yesno')
@@ -668,12 +826,16 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       deck?.setCodexCard(...args)
     },
     rotateCard: (x, y) => deck?.rotate(x, y),
-    replayJournalReading(spread, cards) {
+    replayJournalReading(spread, cards, invoke = false) {
       if (reading && station !== 'ritual') return
       reading = true
       ceremony.start('reading')
       deck.replayJournalReading(spread, cards)
-      rail.frameStory(deck, width, height, true)
+      if (invoke) {
+        rail.focus('ritual', mobile, spread.card_count > 3)
+        deck.tick(0,true)
+        rail.tick(0,true)
+      } else rail.frameStory(deck, width, height, true)
     },
     setTone: stations.setTone,
     skipShuffle() {

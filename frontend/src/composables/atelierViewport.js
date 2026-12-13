@@ -21,15 +21,19 @@ export function observeAtelierViewport(root, update) {
     root.classList.toggle('at-keyboard', Boolean(keyboard))
     const safe = Math.max(hudBottom + 8, keyboard ? viewport.offsetTop + 6 : 0)
     px('--safe-top', safe)
-    let top = frame.height - inset
+    let top = frame.height - inset, readingTop = 0
     for (const panel of panels) {
       if (panel.matches('.at-side') && !mobile.matches) continue
       if (panel.matches('.at-fade-leave-active')) continue
       const rect = panel.getBoundingClientRect()
+      if (panel.classList.contains('at-reading-probe')) {
+        readingTop = rect.top - frame.top
+        continue
+      }
       if (rect.height) top = Math.min(top, rect.top - frame.top)
     }
     px('--panel-top', top)
-    update({ top, height: frame.height - top, safe })
+    update({ top, readingTop, height: frame.height - top, safe })
   }
   function bind() {
     resize.disconnect()

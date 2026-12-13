@@ -144,7 +144,15 @@ export function createEnvelope() {
       include()
     }
   }
-  return { begin, box, card, instance, result }
+  // Bound the complete tilted circle with a circumscribed 24-gon.
+  function dial(matrix) {
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12
+      point.set(1.009 * Math.cos(angle), 0, 1.009 * Math.sin(angle)).applyMatrix4(matrix)
+      include()
+    }
+  }
+  return { begin, box, card, instance, dial, result }
 }
 
 export function storyRailX(cardX, width) {
