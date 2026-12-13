@@ -91,7 +91,7 @@ export function createCeremony(events) {
     }
     if (phase === 'reveal' && deck.unveiled) done = phase
     if (phase === 'daily' && stations.aligned) done = phase
-    if (phase === 'yesno' && stations.settled) done = phase
+    if (phase === 'yesno' && stations.settled && deck.singleFlipComplete) done = phase
     if (done) {
       phase = ''
       events.ceremonyDone(done)

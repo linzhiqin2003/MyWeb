@@ -5,6 +5,7 @@ import { computeFanCards, TABLE_SURFACE_Y, CARD_WIDTH, CARD_HEIGHT } from './spr
 import { createCardShadowMaterial } from './shaders.js'
 import { dampAlpha } from './navigation.js'
 import { tableSlots, previewSlots, previewEnvelope, prepareStoryEnvelope, storySlots, poseStoryCard } from './storyFraming.js'
+import { createInvocationEffects } from './invocationEffects.js'
 import { createPreviewMorph } from './previewMorph.js'
 import { createDeckEffects, createReadingThreads } from './deckEffects.js'
 import { CROSS_SLIDE, FLIP_TIME, orbitPhase, SPLIT_START, ORBIT_START } from './ceremony.js'
@@ -38,6 +39,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   const cache = new CardTextureCache({ maxAniso, upload })
   const { geometry, front, back, edge } = sharedCard(model, cache)
   front.map = front.emissiveMap = back.map
+  // A revealed card never rolls past edge-on during the invocation. Cull
+  // the back material group on the CPU before submitting the lifted spread.
+  const hiddenBack = new T.MeshBasicMaterial({ visible: false })
   const fan = new T.InstancedMesh(geometry, [front, back, edge], 22)
   fan.frustumCulled = false
   fan.boundingSphere = new T.Sphere(new T.Vector3(0, 0.94, 0), 1.25)
@@ -51,6 +55,8 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   shade.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const tmp = new T.Object3D()
   const fx = createDeckEffects(scene)
+  const sky = createInvocationEffects(scene)
+  let invocation = null, tier = 'high', waiting = false, surge = null
   const morph = createPreviewMorph(fx)
   const instance = new T.Matrix4()
   const projected = new T.Vector3()
@@ -71,18 +77,31 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   function makeCard() {
     const face = front.clone()
     const glint = edge.clone()
-    const sweep = { value: -1 }
+    const sweep = { value: -1 }, rim = new T.Vector2()
     glint.onBeforeCompile = shader => {
       shader.uniforms.uSweep = sweep
-      shader.vertexShader = 'varying float vEdge;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n vEdge = position.z / 0.285 + 0.5;')
-      shader.fragmentShader = 'uniform float uSweep; varying float vEdge;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-        'outgoingLight += vec3(1.0,0.63,0.18) * 2.0 * (1.0-smoothstep(0.0,0.16,abs(vEdge-uSweep)));\n#include <opaque_fragment>')
+      shader.uniforms.uRim = { value: rim }
+      shader.vertexShader = 'varying float vEdge; varying vec2 vRim;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vEdge = position.z / 0.285 + 0.5; vRim=position.xz;')
+      shader.fragmentShader = 'uniform float uSweep; varying float vEdge; uniform vec2 uRim; varying vec2 vRim;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight += vec3(1.,.63,.18)*uRim.y*(.7+4.*pow(max(0.,cos(atan(vRim.y,vRim.x)-uRim.x)),5.)); outgoingLight += vec3(1.0,0.63,0.18) * 2.0 * (1.0-smoothstep(0.0,0.16,abs(vEdge-uSweep)));\n#include <opaque_fragment>')
+    }
+    // At grazing angles the physical gold leaf is only a fraction of a
+    // pixel. Carry the same rotating highlight 2mm onto the printed face.
+    face.onBeforeCompile = shader => {
+      shader.uniforms.uRim = { value: rim }
+      shader.vertexShader = 'varying vec2 vRim;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vRim=position.xz;')
+      shader.fragmentShader = 'uniform vec2 uRim; varying vec2 vRim;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float border=min(.0825-abs(vRim.x),.1425-abs(vRim.y));
+        float wave=pow(max(0.,cos(atan(vRim.y,vRim.x)-uRim.x)),5.);
+        outgoingLight+=vec3(1.,.54,.14)*uRim.y*(.48+3.*wave)*(1.-smoothstep(.0006,.003,border));
+        #include <opaque_fragment>`)
     }
     const mesh = new T.Mesh(geometry, [face, back, glint])
     mesh.visible = false
     scene.add(mesh)
-    return { mesh, face, glint, sweep, source: -1, start: new T.Vector3(), scale: 1, yaw: 0,
+    return { mesh, face, glint, sweep, rim, source: -1, start: new T.Vector3(), scale: 1, yaw: 0,
       action: '', t: 0, duration: 1, reversed: false, shown: false }
   }
   const single = makeCard()
@@ -102,33 +121,63 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     extraTargets = card_indices.slice(0,2)
     if (animated) audio.playDealCard()
   }
+  function startClarifier(card, target) {
+    faceUp(clarifier, card, false, false)
+    extraTargets = target
+    extraTime = 0
+    surge = { time: 0, confirmed: false }
+  }
+  function confirmClarifier(result) {
+    if (!surge) return
+    if (!result) {
+      surge = null
+      shoe.visible = clarifier.mesh.visible = clarifier.shown = false
+      threads.hide()
+      return
+    }
+    faceUp(clarifier, result.card, result.card.reversed, false)
+    extraTargets = result.card_indices
+    surge.confirmed = true
+  }
   function tickClarifier(dt, reduced) {
     const before = extraTime
-    extraTime = reduced ? 1 : Math.min(1,extraTime+dt/1.65)
-    const t=extraTime, travel=smootherstep(t,.09,.88), flip=smootherstep(t,.42,.95)
+    if (surge) {
+      const last = surge.time
+      surge.time = reduced ? (surge.confirmed ? 3 : 2.04) : Math.min(surge.confirmed ? 3 : 2.04, last+dt)
+      if (last<1.35 && surge.time>=1.35 && !reduced) audio.playDealCard()
+      if (last<2.18 && surge.time>=2.18 && !reduced) cue?.('glint')
+      if (last<2.92 && surge.time>=2.92 && !reduced) audio.playLanding?.()
+      extraTime = clamp((surge.time-1.35)/1.65)
+    } else extraTime = reduced ? 1 : Math.min(1,extraTime+dt/1.65)
+    const t=extraTime, travel=smootherstep(t,0,.88), flip=smootherstep(t,.42,.92)
     const card = clarifier.mesh
     const startX = phone ? -.26 : -.57
     const endX = phone ? 0 : .37
     const endZ = story.length > 3 ? .445 : .225
-    shoe.visible = t<.97
+    const fanOut = surge ? smootherstep(surge.time,.35,.85) : 1
+    shoe.visible = t<.76 && fanOut>0
     if (shoe.visible) for (let i=0;i<6;i++) {
-      tmp.position.set(startX+.004*i,.819+.004*i,endZ-.04)
-      tmp.rotation.set(0,.18-i*.05,PI)
-      tmp.scale.setScalar(.82*(1-smootherstep(t,.68,.97)))
+      const offset = i-2.5
+      tmp.position.set(startX+offset*.042*fanOut,.819+.004*i,endZ-.04+.004*offset*offset)
+      tmp.rotation.set(0,-offset*.18*fanOut,PI)
+      tmp.scale.setScalar(.82*fanOut*(1-smootherstep(t,.38,.76)))
       tmp.updateMatrix()
       shoe.setMatrixAt(i,tmp.matrix)
     }
     shoe.instanceMatrix.needsUpdate=shoe.visible
-    const arc = Math.sin(Math.PI*t)
-    card.visible=true
+    const arc = Math.sin(PI*t)
+    card.visible = !surge || surge.time>=.85
     card.position.set(mix(startX+.02,endX,travel),mix(.846,.822,travel)+.245*arc,endZ-.04*(1-travel)-.092*arc)
     card.scale.setScalar(mix(.82,phone ? .92 : 1.02,travel))
-    card.quaternion.setFromAxisAngle(yAxis,mix(-.07,clarifier.reversed?PI:0,travel))
+    card.quaternion.setFromAxisAngle(yAxis,mix(-.07,clarifier.reversed?PI:0,flip))
       .multiply(flat.setFromAxisAngle(zAxis,PI*(1-flip)))
     card.updateMatrix()
-    shadow(card)
-    if (before<.73 && t>=.73) audio.playRevealChime(clarifier.reversed)
-    threads.tick(t>.69 ? card : null,extraTargets,pool,clock,true)
+    if (card.visible) shadow(card)
+    if (before<.73 && t>=.73 && !reduced) {
+      fx.emit(card, clock)
+      audio.playRevealChime(clarifier.reversed)
+    }
+    threads.tick(card.visible && (surge || t>.69) ? card : null,extraTargets,pool,clock,true)
   }
   let station = 'overview', phase = '', mobile = false, spread = preview
   let crossing = -1, under = -1, slideTime = 0
@@ -182,6 +231,7 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     story = storySlots(spread, phone)
     envelope = advanceBounds = null
     if (changed) setSpreads(catalog)
+    if (invocation) sky.configure(invocation.plan, mobile, tier)
     if (phase === 'select') {
       if (changed) previewSpread(spread)
     } else if (gathering) {
@@ -219,6 +269,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   }
 
   function reset() {
+    sky.hide()
+    invocation = surge = null
+    waiting = false
     morph.clear()
     gathering = false
     back.emissive.setScalar(0.28)
@@ -240,6 +293,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     threads.hide()
     fx.cancel()
     for (const item of all) {
+      item.mesh.material[1] = back
+      item.rim.set(0,0)
+      item.sweep.value = -1
       item.shown = item.reversed = false
       item.source = -1
       item.delay = 0
@@ -276,7 +332,13 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       return
     }
     if (phase === 'shuffle' && next !== 'shuffle') shuffle = -1
-    if (next === 'reading') entryTime = 0
+    if (next === 'reading') {
+      entryTime = invocation ? .78 : 0
+      if (invocation) {
+        invocation = null
+        sky.hide()
+      }
+    }
     if (next === 'reveal' || next === 'reading') focusIndex = -1
     phase = next
     if (previewing || gathering || (definition && definition !== spread)) {
@@ -476,11 +538,11 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
         flat.copy(tmp.quaternion)
         radial.setFromAxisAngle(yAxis, PI / 2 - theta).premultiply(orbitTilt).multiply(reverse)
         tmp.quaternion.copy(reverse).slerp(radial, wave).slerp(flat, settle)
-      } else if (phase === 'reading') {
-        const retreat = smootherstep(entryTime, 0.13 * i / arc.length, 0.42)
+      } else if (phase === 'reading' || invocation) {
+        const retreat = invocation ? invocation.retreat : smootherstep(entryTime, 0.13 * i / arc.length, 0.42)
         scale *= 1 - retreat
         x *= 1 - retreat * 0.35
-        z += retreat * (mobile ? 0.22 : -0.20)
+        z += retreat * (mobile && !invocation ? .22 : -.20)
         y += Math.sin(retreat * PI) * 0.055
       }
       tmp.position.set(x, y, z)
@@ -545,6 +607,19 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
         cue?.('readable', index)
       }
       if (!item.action && focusIndex === index) cue?.('settle', index, item.reversed)
+    } else if (invocation && index >= 0) {
+      const v = invocation
+      const tilt = (count <= 3 ? .314 : .13)*v.lift
+      poseStoryCard(mesh, story[index], 0, item.reversed, 0, slot, entry)
+      mesh.position.y += v.plan.heights[index] * v.lift + v.breath
+      mesh.quaternion.premultiply(flat.setFromAxisAngle(xAxis, tilt))
+      item.mesh.material[2] = item.glint
+      item.sweep.value = -1
+      item.rim.set(v.plan.directions[index]*(v.time*4+v.holdTime-index*.16), v.reduced ? 0 : v.light)
+      item.face.emissive.setScalar(.54+.13*v.lift)
+      mesh.updateMatrix()
+      shadow(mesh)
+      return
     } else if (item.shown && index >= 0 && phase === 'reading') {
       const active = group.length ? group.includes(index) : spotlight === index
       const weight = mix(starts[index], Number(active), smootherstep(lead, active ? 0.12 : 0, active ? 0.60 : 0.52))
@@ -554,6 +629,13 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
         poseStoryCard(mesh, story[index], 0, item.reversed, weight*.24, slot, entry)
         if (index===under && active) mesh.position.z += .118*weight
       } else poseStoryCard(mesh, story[index], weight, item.reversed, echo, slot, entry)
+      const shimmer = !reduced && waiting && (spotlight < 0 || spotlight === index)
+      if (shimmer) {
+        item.mesh.material[2] = item.glint
+        item.sweep.value = -1
+      }
+      item.rim.set(clock * (item.reversed ? -2 : 2), shimmer ? .58 : 0)
+      if (surge && extraTargets.includes(index) && !reduced) mesh.position.y += .015*smootherstep(surge.time,.85,1.35)
       item.face.emissive.setScalar(0.54 + weight * (group.length ? .28 : .04))
       mesh.updateMatrix()
       shadow(mesh, weight)
@@ -644,9 +726,10 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       const target = 0.20 * (ceremony ? ceremony.fx.ensemble : Number(ensembleLift))
       echo += (target - echo) * (reduced ? 1 : dampAlpha(8, dt))
     }
-    const entry = reading ? smootherstep(entryTime, 0, 0.78) : 0
+    const entry = invocation ? invocation.entry : reading ? smootherstep(entryTime, 0, 0.78) : 0
     const resonance = ceremony?.fx.echo || 0
-    fan.visible = table && (!reading || (entryTime < 0.42 && pool[0].source >= 0))
+    fan.visible = invocation ? invocation.retreat < 1 && pool[0].source >= 0
+      : table && (!reading || (entryTime < 0.42 && pool[0].source >= 0))
     if (fan.visible) {
       if (previewing) {
         tickPreview(dt, reduced)
@@ -680,9 +763,10 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
           i < count, spotWeights[i], resonance, dt, reduced)
       }
     }
+    if (invocation) sky.tick(invocation, pool)
     live.mesh = pool[reading ? spotlight : focusIndex]?.mesh || null
     if (reading && clarifier.shown) tickClarifier(dt,reduced)
-    if (reading && group.length) threads.tick(live.mesh, groupTargets, pool, clock, false)
+    if (reading && group.length && !surge) threads.tick(live.mesh, groupTargets, pool, clock, false)
     else if (!clarifier.shown) threads.hide()
     if (previewing) fx.tick(clock, morph.visible, 0, morph.opacity, null)
     else fx.tick(clock, table && !idle && showSlots, resonance, reading ? (ceremony?.fx.draw ?? 1) * 0.52 : 0.76, live.mesh)
@@ -775,9 +859,29 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     },
     get dealt() { return dealt },
     get unveiled() { return unveiled },
-    showClarifier,
+    showClarifier, startClarifier, confirmClarifier,
+    get clarifierLanded() { return surge?.time === 3 },
+    finishClarifier() { surge = null },
+    get singleFlipComplete() { return !single.action },
+    waitForBeat(value) { waiting = value },
+    invoke(v, level) {
+      phase = 'invoke'
+      focusIndex = hover = -1
+      invocation = v
+      for (let i=0; i<count; i++) pool[i].mesh.material[1] = hiddenBack
+      tier = level
+      sky.configure(v.plan, mobile, tier)
+    },
+    includeInvocation(bounds) {
+      sky.include(bounds)
+      if (fan.visible) this.includePreviewBounds(bounds)
+    },
     includeCards(bounds) {
       if (clarifier.mesh.visible) bounds.card(clarifier.mesh)
+      if (shoe.visible) for (let i=0; i<6; i++) {
+        shoe.getMatrixAt(i,instance)
+        bounds.instance(instance)
+      }
       for (let i = 0; i < count; i++) bounds.card(pool[i].mesh)
     },
     setTrace: fx.trace,
@@ -833,6 +937,7 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
         item.glint.dispose()
       }
       back.map = back.emissiveMap = front.map = front.emissiveMap = null
+      hiddenBack.dispose()
       cache.dispose()
     },
   }

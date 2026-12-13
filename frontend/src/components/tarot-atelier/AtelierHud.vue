@@ -46,7 +46,7 @@ watch(() => s.menu, open => {
       </nav>
     </div>
   </Transition>
-  <template v-if="s.ready && s.station !== 'overview' && !s.inVeil && s.phase !== 'shuffle'">
+  <template v-if="s.ready && s.station !== 'overview' && !s.inVeil && s.phase !== 'shuffle' && s.phase !== 'invoke'">
     <div v-if="!s.expanded" class="at-whisper" :class="{ important: s.notice || s.busy || s.revealCue }" role="status">{{ s.whisper }}</div>
     <div v-if="s.station === 'ritual' && ['pick','reveal'].includes(s.phase)" :key="s.phase" class="at-progress" :class="{ picking: s.phase === 'pick' }" aria-live="polite">
       <button v-if="s.phase === 'pick'" class="at-pick-next" @click="s.pickNext">

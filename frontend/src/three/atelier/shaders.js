@@ -164,7 +164,7 @@ export function createHaloMaterial(flame) {
 
 export function createSacredSigilMaterial() {
   return veil({
-    uTime: scalar(), uDraw: scalar(), uRotation: scalar(), uIntensity: scalar(), uEcho: scalar(), uGold: gold(),
+    uTime: scalar(), uDraw: scalar(), uRotation: scalar(), uRipple: scalar(-1), uDouble: scalar(), uIntensity: scalar(), uEcho: scalar(), uGold: gold(),
     uHover: { value: new THREE.Vector2(2, 2) },
   }, /* glsl */ `
     varying vec2 vUv;
@@ -173,7 +173,7 @@ export function createSacredSigilMaterial() {
       gl_Position=projectionMatrix * modelViewMatrix * vec4(position,1.);
     }`, /* glsl */ `
     varying vec2 vUv;
-    uniform float uTime,uDraw,uRotation,uIntensity,uEcho;
+    uniform float uTime,uDraw,uRotation,uIntensity,uEcho,uRipple,uDouble;
     uniform vec3 uGold;
     uniform vec2 uHover;
     float stroke(float d,float w,float aa){
@@ -198,7 +198,13 @@ export function createSacredSigilMaterial() {
       float line=rings+glow+star+max(divisions,ticks)*smoothstep(.60,.80,stage);
       float nearCard=1.-smoothstep(.05,.30,length(p-uHover));
       float alpha=line*(uIntensity+.12*uEcho+.36*nearCard);
-      gl_FragColor=vec4(uGold,min(.70,alpha));
+      if(uRipple>=0.){
+        float d=r-.83*sqrt(uRipple);
+        float ripple=stroke(d,.003,.014)+.32*stroke(d,.005,.064)
+          +uDouble*.78*stroke(d+.118,.002,.012);
+        alpha+=ripple*(1.-smoothstep(.55,.74,r));
+      }
+      gl_FragColor=vec4(uGold,min(.88,alpha));
     }`)
 }
 

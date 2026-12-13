@@ -14,10 +14,19 @@ export function createArmillary() {
       new Vector3(Math.sin(longitude), 0, Math.cos(longitude)))
   })
   targets.push(new Quaternion())
+  let conjunction = -1, release = false, pulse = 0
+  const gilding = []
   let time = -1, core, aligned = false
 
   function attach(root) {
     for (const name of ['RingOuter', 'RingMid', 'RingInner', 'Core']) parts.push(root.getObjectByName('Armillary_' + name))
+    for (const name of ['Outer','Mid','Inner']) {
+      const rim = root.getObjectByName('Armillary_Ring'+name+'_3')
+      rim.material = rim.material.clone()
+      rim.material.emissive.set(0xffc75e)
+      rim.material.emissiveIntensity = 0
+      gilding.push(rim.material)
+    }
     const brass = root.getObjectByName('Armillary_Core_2')
     core = brass.material = brass.material.clone()
     core.emissive.set(0xffda8c)
@@ -28,6 +37,20 @@ export function createArmillary() {
     for (let i = 0; i < parts.length; i++) start[i].copy(parts[i].quaternion)
   }
   function tick(dt, reduced) {
+    if (conjunction >= 0) {
+      pulse += dt
+      conjunction = reduced ? (release ? 2.6 : 2) : Math.min(release ? 2.6 : 2, conjunction+dt)
+      const fade = 1-MathUtils.smootherstep(conjunction,2.25,2.6)
+      for (let i=0; i<parts.length; i++) {
+        const a = MathUtils.smootherstep(conjunction,.18*i,1.15+.18*i)
+        parts[i].quaternion.slerpQuaternions(start[i],targets[i],a)
+        if (!reduced) parts[i].rotateY((i%2 ? -1 : 1)*(.55*Math.sin(a*Math.PI)+.1*Math.sin(pulse*2+i)*a*fade))
+        if (i<3) gilding[i].emissiveIntensity = a*fade*(reduced ? .17 : .3+.21*Math.sin(pulse*4-i))
+      }
+      if (core) core.emissiveIntensity = fade*(reduced ? .21 : .76+.44*Math.sin(pulse*4))
+      if (conjunction >= 2.6) { conjunction = time = -1 }
+      return
+    }
     const before = time
     if (time >= 0) {
       time = reduced ? 1.8 : time + dt
@@ -59,7 +82,17 @@ export function createArmillary() {
   return {
     attach, tick,
     align() { aligned = false; time = 0 },
-    reset() { time = -1; aligned = false; if (core) core.emissiveIntensity = 0 },
+    conjoin() { capture(); pulse = conjunction = 0; release = false },
+    release() { release = true },
+    get conjoined() { return release && conjunction < 0 },
+    reset() {
+      conjunction = -1
+      release = false
+      for (const rim of gilding) rim.emissiveIntensity = 0
+      time = -1
+      aligned = false
+      if (core) core.emissiveIntensity = 0
+    },
     get aligned() { return aligned },
   }
 }

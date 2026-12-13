@@ -111,6 +111,7 @@ export function createStations(scene, refreshShadows) {
   incense.position.y = 0.189
   scene.add(wicks, halos, sigil)
 
+  const pans = []
   let hovering = false, gleam = 0
   const armillary = createArmillary()
   let drawer, drawerBase, scale, quartz, target = 0, open = false, time = 0, dustTime = 0
@@ -127,6 +128,13 @@ export function createStations(scene, refreshShadows) {
     }
     if (find('Scale_Beam')) {
       scale = ['Beam', 'PanLeft', 'PanRight', 'Pendulum'].map(name => find('Scale_' + name))
+      for (const name of ['Scale_PanLeft_2','Scale_PanRight_2']) {
+        const rim = find(name)
+        rim.material = rim.material.clone()
+        rim.material.emissive.set(0xffcb72)
+        rim.material.emissiveIntensity = 0
+        pans.push(rim.material)
+      }
       quartz = find('Scale_Pendulum_3').material
       quartz.emissive.set(0xffda8c)
       quartz.emissiveIntensity = 0
@@ -168,7 +176,7 @@ export function createStations(scene, refreshShadows) {
       if (verdict !== null && (reduced || weighing >= 1.35)) {
         settling = true
         target = VERDICT_ANGLES[verdict] ?? 0
-      } else target = reduced ? 0 : 0.105 * Math.sin(2 * Math.PI * 0.85 * weighing)
+      } else target = reduced ? 0 : (.148+.024*Math.sin(weighing*1.2)) * Math.sin(2 * Math.PI * .77 * weighing)
     }
     const old = spring.angle
     stepScale(spring, target, dt, spring)
@@ -183,13 +191,18 @@ export function createStations(scene, refreshShadows) {
       weighing = -1
       settled = true
       settling = false
-      if (verdict === 'unclear') flash = 0.25
+      flash = reduced ? 0 : .88
     }
     if (scale) {
       scale[0].rotation.z = spring.angle
       scale[1].rotation.z = scale[2].rotation.z = spring.pan
       scale[3].rotation.z = spring.pendulum
-      quartz.emissiveIntensity = flash
+      const glimmer = weighing >= 0 && !settling && !reduced ? .28+.2*Math.sin(weighing*6.2) : 0
+      quartz.emissiveIntensity = flash+glimmer
+      for (let i=0; i<2; i++) {
+        const chosen = !target || (i === 0 ? target > 0 : target < 0)
+        pans[i].emissiveIntensity = glimmer + (chosen || !settled ? flash : 0)
+      }
     }
   }
 
@@ -232,6 +245,8 @@ export function createStations(scene, refreshShadows) {
     glyph.uTime.value = time
     glyph.uDraw.value = accent > 0.002 ? 1 : fx.draw
     glyph.uIntensity.value = fx.draw > 0 ? fx.intensity : accent
+    glyph.uRipple.value = fx.ripple ?? -1
+    glyph.uDouble.value = Number(!!fx.double)
     glyph.uEcho.value = fx.echo
     glyph.uRotation.value = fx.rotation
     if (live.hover) glyph.uHover.value.set(live.hover.x, -live.hover.z)
@@ -264,10 +279,13 @@ export function createStations(scene, refreshShadows) {
     get settled() { return settled },
     get settling() { return settling },
     alignArmillary: armillary.align,
+    startConjunction: armillary.conjoin,
+    finishConjunction: armillary.release,
+    get conjoined() { return armillary.conjoined },
     startWeighing() { weighing = 0; verdict = null; settled = settling = false },
     setDrama(mode) { dramaKey = DRAMA_LEVELS[mode] ? mode : 'normal' },
     setVerdict(value) {
-      if (weighing >= 0) verdict = value || 'unclear'
+      if (weighing >= 0) verdict = value === 'conditional' ? 'unclear' : value || 'unclear'
       else target = VERDICT_ANGLES[value] ?? 0
     },
     reset() {

@@ -137,6 +137,42 @@ class TarotAPITests(TestCase):
             },
         )
 
+    def invocation_stream(self):
+        payload = {
+            "question": "下一步该怎么走？", "spread_type": "three_card", "persist": False,
+            "cards": [{"name": c.name} for c in (self.fool, self.tower, self.sun)],
+        }
+        with patch("oracle.narrator.records", return_value=iter(())):
+            response = self.client.post("/api/tarot/divine-stream/", payload, format="json")
+            events = [json.loads(line) for line in response.streaming_content]
+        return payload, events
+
+    def test_invocation_links_only_in_initial_diagnostics(self):
+        _, events = self.invocation_stream()
+        self.assertEqual(events[0]["event"], "diagnostics")
+        links = [{"kind": e["data"]["kind"], "card_indices": e["data"]["card_indices"]}
+                 for e in events if e["event"] == "connections"]
+        self.assertTrue(links)
+        self.assertEqual(events[0]["data"]["invocation"], {"links": links})
+        self.assertNotIn('"invocation"', json.dumps(events[1:]))
+
+    def test_invocation_does_not_change_receipt_or_saved_document(self):
+        payload, events = self.invocation_stream()
+        result = events[-1]["data"]
+        stats = events[0]["data"]
+        self.assertEqual(result["diagnostics"], {k: v for k, v in stats.items() if k != "invocation"})
+        self.assertTrue(result["receipt"])
+        commit = "/api/tarot/commit/"
+        tampered = {**result, "diagnostics": stats}
+        self.assertEqual(self.client.post(commit, {**payload, "result": tampered}, format="json").status_code, 400)
+        response = self.client.post(commit, {**payload, "result": result}, format="json")
+        self.assertEqual(response.status_code, 200)
+        saved = Reading.objects.get(pk=response.json()["reading_id"]).reading_document
+        self.assertNotIn('"invocation"', json.dumps(saved))
+        for key, value in result.items():
+            if key not in ("receipt", "reading_id"):
+                self.assertEqual(saved[key], value)
+
     def test_cards_endpoint_returns_chinese_name(self):
         res = self.client.get("/api/tarot/cards/")
         self.assertEqual(res.status_code, 200)

@@ -45,7 +45,12 @@ const tarotApi = {
     }
     const sync = () => apiClient.post('/divine/', payload, { timeout: 90000, signal })
     if (!onEvent || !globalThis.ReadableStream) return sync()
-    return this.stream(payload, signal, onEvent).catch((error) => {
+    let spoken = false
+    return this.stream(payload, signal, (key, data) => {
+      if (key === 'opening') spoken = true
+      onEvent(key, data)
+    }).catch((error) => {
+      if (spoken) throw Object.assign(error, { interrupted: true })
       if (signal?.aborted || error.rejected) throw error
       return sync()
     })

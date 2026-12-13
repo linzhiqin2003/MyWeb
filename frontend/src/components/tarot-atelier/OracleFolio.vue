@@ -1,5 +1,6 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { progressLabel } from '../../three/atelier/invocationScript.js'
 import { subtitlePages } from '../../three/atelier/storyScript.js'
 import OracleStage from './OracleStage.vue'
 import Icon from './AtelierIcons.vue'
@@ -20,6 +21,10 @@ const more = computed(() => page.value + 1 < pages.value.length)
 const waiting = computed(
   () => s.result?.streaming && s.storyIndex === s.storyBeats.length - 1 && !more.value && !isTyping.value,
 )
+const label = computed(() => progressLabel(beat.value, s.storyIndex, s.storyBeats.length, s.result?.streaming))
+watch([waiting, () => s.expanded, () => s.fullScroll], ([atEnd, expanded, full]) => {
+  s.waitForBeat(!!atEnd && expanded && !full)
+})
 const displayed = computed(() => fullText.value.slice(0, typedLength.value))
 const isTyping = computed(() => Boolean(s.expanded && beat.value && typedLength.value < fullText.value.length))
 const isLast = computed(
@@ -31,7 +36,7 @@ function stopTimer() {
 }
 
 function typeNext() {
-  if (!isTyping.value || s.paused || s.fullScroll || document.hidden) return
+  if (!isTyping.value || s.clarifying || s.paused || s.fullScroll || document.hidden) return
   const text = fullText.value
   const i = typedLength.value
   const mark = text.startsWith('——', i) ? '——' : text[i]
@@ -59,7 +64,7 @@ function resumeTyping() {
 }
 
 function beginTyping() {
-  typedLength.value = 0
+  typedLength.value = s.instantOpening && beat.value?.kind === 'opening' ? fullText.value.length : 0
   followText = true
   if (body.value) body.value.scrollTop = 0
   resumeTyping()
@@ -71,7 +76,7 @@ function continueReading() {
 }
 
 function advance() {
-  if (!s.expanded || !beat.value) return
+  if (!s.expanded || s.clarifying || !beat.value) return
   if (isTyping.value) {
     typedLength.value = fullText.value.length
     stopTimer()
@@ -86,7 +91,7 @@ function onScroll({ target }) {
 }
 
 function onKey(e) {
-  if (!s.expanded || s.menu || s.fullScroll || e.isComposing || e.defaultPrevented) return
+  if ((e.repeat && (e.key === 'Enter' || e.key === ' ')) || s.clarifying || !s.expanded || s.menu || s.fullScroll || e.isComposing || e.defaultPrevented) return
   if (e.target.matches?.('select, input, textarea, [contenteditable]')) return
   if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
@@ -105,7 +110,7 @@ watch(
   },
 )
 watch([() => s.expanded, () => beat.value?.id, fullText, page], beginTyping, { immediate: true, flush: 'post' })
-watch([() => s.paused, () => s.fullScroll], resumeTyping)
+watch([() => s.paused, () => s.fullScroll, () => s.clarifying], resumeTyping)
 watch(
   dialogue,
   (element) => {
@@ -142,7 +147,7 @@ onBeforeUnmount(() => {
   <!-- Feathered Cinema Subtitle Band (no hard box, click/space to advance) -->
   <Transition name="at-fade">
     <section
-      v-if="s.result && s.expanded && beat"
+      v-if="s.result && s.expanded && beat && !s.clarifying"
       ref="dialogue"
       class="at-dialogue"
       :data-beat="beat.kind"
@@ -156,14 +161,14 @@ onBeforeUnmount(() => {
         <header class="at-dialogue-head">
           <div class="at-dialogue-speaker">
             <Icon name="star" :size="13" />
-            <strong>塔罗师 LZQ</strong>
+            <strong>{{ s.result.offline ? '离线牌典参考' : '塔罗师 LZQ' }}</strong>
             <span class="at-dialogue-sep" aria-hidden="true" />
             <span class="at-dialogue-badge">{{ beat.badge }}</span>
             <small v-if="beat.cardLabel" :class="{ reverse: beat.reversed }">{{ beat.cardLabel }}</small>
           </div>
           <div class="at-dialogue-meta" @click.stop>
-            <label class="at-beat-choice" :class="{ always: s.storyBeats.length > 7 }">
-              <span>{{ s.storyIndex + 1 }} / {{ s.storyBeats.length }}</span
+            <label class="at-beat-choice" :class="{ always: s.result.streaming || s.storyBeats.length > 7 }">
+              <span>{{ label }}</span
               ><Icon name="chevron" :size="13" />
               <select
                 aria-label="选择解读情节"
@@ -175,8 +180,8 @@ onBeforeUnmount(() => {
                 </option>
               </select>
             </label>
-            <span v-if="s.storyBeats.length <= 7" class="at-dialogue-step"
-              >{{ s.storyIndex + 1 }} / {{ s.storyBeats.length }}</span
+            <span v-if="!s.result.streaming && s.storyBeats.length <= 7" class="at-dialogue-step"
+              >{{ label }}</span
             >
             <button class="at-dialogue-close" aria-label="收起字幕赏牌" @click="s.closeStory">
               <Icon name="close" :size="15" />
@@ -189,7 +194,7 @@ onBeforeUnmount(() => {
         </div>
 
         <footer class="at-dialogue-foot" @click.stop>
-          <div v-if="s.storyBeats.length <= 7" class="at-dialogue-pips" role="group" aria-label="情节进度">
+          <div v-if="!s.result.streaming && s.storyBeats.length <= 7" class="at-dialogue-pips" role="group" aria-label="情节进度">
             <button
               v-for="(item, idx) in s.storyBeats"
               :key="item.id"
@@ -210,15 +215,17 @@ onBeforeUnmount(() => {
             >
               上一句
             </button>
-            <small v-if="waiting" role="status">正在续写…</small>
             <button
-              v-else-if="!isLast || isTyping"
+              v-if="!isLast || isTyping"
               class="at-subtitle-cue"
               :class="{ ready: !isTyping }"
               @click="advance"
             >
-              <span class="at-cue-desktop">按空格或点击继续</span>
-              <span class="at-cue-touch">轻触继续</span>
+              <span v-if="waiting && s.awaitingBeat" role="status">让我再看看。</span>
+              <template v-else>
+                <span class="at-cue-desktop">按空格或点击继续</span>
+                <span class="at-cue-touch">轻触继续</span>
+              </template>
               <Icon name="chevron" :size="13" />
             </button>
             <template v-else>
@@ -249,5 +256,6 @@ onBeforeUnmount(() => {
     </section>
   </Transition>
 
+  <section v-if="s.clarifying" class="at-shuffle" role="status"><div><p>再请一张。</p></div></section>
   <OracleStage v-if="s.result && s.fullScroll" />
 </template>

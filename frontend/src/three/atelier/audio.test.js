@@ -268,3 +268,19 @@ test('legacy fixed-volume media retries rejected activation and ignores late pla
   assert.equal(media.volume, 1)
   audio.dispose()
 })
+
+test('invocation cancellation leaves room tone, character cues and BGM alone', async t => {
+  const { audio, sources, media } = musicFixture(t)
+  audio.unlock()
+  await Promise.resolve()
+  audio.playBrassTick()
+  const [room, character] = sources
+  audio.invocationCue('lock', 'Water')
+  assert.equal(sources.length,5)
+  audio.stopInvocation()
+  assert.ok(sources.slice(2).every(node => node.stopAt === 0))
+  assert.equal(room.stopAt,undefined)
+  assert.ok(character.stopAt > 10)
+  assert.equal(media.paused,false)
+  audio.dispose()
+})
