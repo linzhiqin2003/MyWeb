@@ -490,9 +490,9 @@
 }
 .at-dialogue-pips { display: flex; min-width: 0; align-items: center; gap: 3px; flex: 0 1 auto }
 .at-stage .at-pip {
-  flex: 0 1 16px;
-  width: 16px;
-  min-width: 7px;
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
   min-height: 44px;
   padding: 0;
   background: transparent;
@@ -503,15 +503,14 @@
 }
 .at-pip::before {
   content: '';
-  width: 100%;
+  width: 16px;
   height: 1.5px;
   border-radius: 1px;
   background: rgba(198,167,105,.22);
   transition: background-color .2s;
 }
 .at-pip.passed::before { background: rgba(198,167,105,.52) }
-.at-stage .at-pip.active { width: 26px; flex-basis: 26px }
-.at-pip.active::before { background: rgba(242,223,168,.88) }
+.at-pip.active::before { width: 26px; background: rgba(242,223,168,.88) }
 .at-dialogue-controls { display: flex; white-space: nowrap; align-items: center; gap: 14px; margin-left: auto }
 .at-stage .at-subtitle-cue {
   min-height: 44px;
@@ -928,4 +927,104 @@
 
 @media (max-height: 740px) and (orientation: portrait) {
   .at-whisper:not(.important) { display: none }
+}
+
+/* Full reading and its dated additions share the same type and rhythm in the journal. */
+.at-full-scroll.at-panel { background: #0e1613f8; width: min(680px,100%) }
+.at-prose { padding: 18px 4px; font-size: 16px }
+.at-prose h3 { color: var(--gold); font-size: 17px; margin: 22px 0 8px; letter-spacing: .08em }
+.at-card-note { display: flow-root }
+.at-card-note img { width: 66px; float: right; margin: 22px 2px 12px 18px; border-radius: 4px }
+.at-card-note img.inverted, .at-extra.inverted { transform: rotate(180deg) }
+.at-after { display: grid; gap: 6px; padding: 12px 0; border-top: var(--line) }
+.at-after form { display: flex; gap: 8px }
+.at-after input, .at-after select {
+  flex: 1; min-width: 0; width: 100%; padding: 8px 10px; font: inherit;
+  background: #17211d; color: var(--paper); border: var(--line); border-radius: 5px; min-height: 44px;
+}
+.at-stage .at-after > button { white-space: normal; justify-content: flex-start; text-align: left; line-height: 1.5; color: var(--gold) }
+.at-stage .at-full-scroll button, .at-stage .at-dialogue-controls button { min-height: 44px; min-width: 44px }
+.at-post-actions { flex: none; border-top: var(--line); padding: 4px 0 }
+.at-stage .at-beat-choice.always { display: flex; align-items: center; position: relative; min-height: 44px; min-width: 44px }
+.at-beat-choice.always select { position: absolute; inset: 0; width: 100%; opacity: 0 }
+.at-dialogue-speaker small { overflow: hidden; text-overflow: ellipsis }
+.at-static .resonant img, .at-static .at-extra { outline: 1px solid var(--gold); box-shadow: 0 0 20px #dcb86988 }
+.at-static .at-extra { width: min(14vw, 88px) }
+@media (max-width: 800px) {
+  .at-dialogue[data-beat] { height: min(264px,42dvh) }
+  .at-dialogue-body p { line-height: 1.6; font-size: 14px }
+  .at-dialogue-speaker small { max-width: 38vw }
+  .at-dialogue[data-beat=connection] .at-dialogue-speaker strong,
+  .at-dialogue[data-beat=connection] .at-dialogue-sep { display: none }
+  .at-full-scroll .at-scroll-foot { padding-top: 0 }
+}
+
+.at-stage .at-post-actions button { color: var(--gold); font-size: 15px }
+.at-stage .at-full-scroll .at-scroll-foot button { color: var(--paper) }
+.at-stage .at-modal-wrap:has(.at-after) { padding-bottom: max(var(--bottom),var(--keyboard)) }
+@media (max-width: 1024px), (pointer: coarse) {
+  .at-stage .at-dialogue-pips, .at-stage .at-dialogue-step { display: none }
+  .at-stage .at-beat-choice { position: relative; display: inline-flex; min-height: 44px; min-width: 44px }
+  .at-beat-choice select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px }
+}
+@media (min-width: 801px) {
+  .at-dialogue[data-beat] { height: min(236px,33dvh) }
+}
+
+/* A second line of conversation on the same feathered veil. */
+.at-veil.at-framing, .at-veil.at-long-note {
+  height: auto;
+  max-height: calc(100dvh - var(--keyboard) - 54px);
+  padding-top: 42px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(180deg, transparent, rgba(5, 8, 7, .66) 20%, rgba(4, 7, 6, .87) 72%, rgba(4, 6, 6, .92));
+}
+.at-framing .at-veil-inner, .at-long-note .at-veil-inner {
+  grid-template-rows: auto auto 44px;
+  gap: 12px;
+  height: auto;
+}
+.at-urgent .at-veil-inner { grid-template-rows: auto 44px }
+.at-stage .at-reframes button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+  border-top: var(--line);
+  padding: 10px 0;
+  text-align: left;
+  line-height: 1.55;
+  letter-spacing: .045em;
+  color: #f2ead9;
+  font-size: 17px;
+  white-space: normal;
+}
+.at-stage .at-reframes button:hover, .at-stage .at-reframes button:focus-visible { color: #f8e3ad }
+.at-stage .at-reframes button:last-child { border-bottom: var(--line) }
+.at-stage .at-reframes small {
+  display: inline-flex;
+  align-items: center;
+  color: var(--brass);
+  flex: none;
+  font-size: 13px;
+  letter-spacing: .04em;
+}
+.at-listen p:focus { outline: none }
+.at-veil-actions label { min-height: 44px; display: inline-flex; align-items: center }
+.at-stage .at-beat-choice, .at-stage .at-beat-choice.always {
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+.at-beat-choice svg { transform: rotate(90deg); flex: none }
+.at-beat-choice select { cursor: pointer }
+.at-beat-choice:focus-within { outline: var(--line) }
+@media (max-width: 700px) {
+  .at-stage .at-reframes button { font-size: 15px; letter-spacing: .02em; gap: 6px }
+  .at-stage .at-reframes small { font-size: 12px }
+  .at-veil.at-framing, .at-veil.at-long-note { padding-top: 32px }
+  .at-framing .at-veil-inner, .at-long-note .at-veil-inner { gap: 8px }
 }

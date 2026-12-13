@@ -29,6 +29,7 @@ export function cardImage(card) {
 export const VERDICT_META = {
   yes: { label: '是', sub: 'The cards lean yes', cls: 'verdict-yes' },
   lean_yes: { label: '倾向是', sub: 'A yes, with conditions', cls: 'verdict-lean-yes' },
+  conditional: { label: '看条件', cls: 'verdict-unclear' },
   unclear: { label: '迷雾', sub: 'Not yet a yes or a no', cls: 'verdict-unclear' },
   lean_no: { label: '倾向否', sub: 'A no, unless something shifts', cls: 'verdict-lean-no' },
   no: { label: '否', sub: 'The cards lean no', cls: 'verdict-no' },

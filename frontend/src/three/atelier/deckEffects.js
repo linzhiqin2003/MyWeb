@@ -79,7 +79,7 @@ export function createDeckEffects(scene) {
     vertices = baseCount
     causal.array.fill(0)
     for (const ref of links) {
-      if (ref < 0 || ref >= hero || hero >= rings.count) continue
+      if (ref < 0 || ref >= rings.count || ref === hero || hero < 0 || hero >= rings.count) continue
       let i = 0
       for (; i < vertices; i += 2) {
         if ((edges[i] === ref && edges[i + 1] === hero) ||
@@ -186,4 +186,56 @@ export function createDeckEffects(scene) {
     burst(index) { bursts[index] = 0 },
     trace(value) { lines.uTrace.value = value },
   }
+}
+
+// Separate geometry for raised arcs. The ten ritual ring instances never change capacity.
+export function createReadingThreads(scene) {
+  const silk = new T.MeshBasicMaterial({ color: 0xffce73, transparent: true, opacity: .9,
+    depthWrite: false, blending: T.AdditiveBlending, toneMapped: false })
+  const ring = new T.Mesh(new T.RingGeometry(.171, .174, 80).rotateX(-Math.PI/2), silk.clone())
+  ring.material.side = T.DoubleSide
+  const strands = Array.from({ length: 2 }, () => {
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(33*6),3).setUsage(T.DynamicDrawUsage))
+    const indices=[]
+    for (let i=0;i<64;i+=2) indices.push(i,i+1,i+2,i+1,i+3,i+2)
+    geometry.setIndex(indices)
+    const mesh = new T.Mesh(geometry,silk)
+    mesh.frustumCulled = false
+    return mesh
+  })
+  silk.side = T.DoubleSide
+  scene.add(ring,...strands)
+  function hide() {
+    ring.visible = false
+    for (const strand of strands) strand.visible=false
+  }
+  hide()
+  function tick(origin, targets, pool, time, extra) {
+    hide()
+    if (!origin) return
+    const a=origin.position
+    if (extra) {
+      ring.visible = true
+      ring.position.set(a.x,.817,a.z)
+      ring.scale.setScalar(origin.scale.x * (1+.04*Math.sin(time*3)))
+      ring.material.opacity = .78+.2*Math.sin(time*3)
+    }
+    for (let j=0;j<Math.min(2,targets.length);j++) {
+      const b=pool[targets[j]]?.mesh.position
+      if (!b) continue
+      const strand=strands[j], points=strand.geometry.attributes.position
+      strand.visible=true
+      for (let i=0;i<=32;i++) {
+        const t=i/32, arch=Math.sin(Math.PI*t)
+        const x=a.x+(b.x-a.x)*t, z=a.z+(b.z-a.z)*t
+        const y=a.y+(b.y-a.y)*t+.008+arch*(.082+.012*Math.sin(time*2+t*5))
+        const w=.0015+.001*arch
+        points.setXYZ(i*2,x-w,y-w,z+w)
+        points.setXYZ(i*2+1,x+w,y+w,z-w)
+      }
+      points.needsUpdate=true
+    }
+  }
+  return {tick, hide}
 }

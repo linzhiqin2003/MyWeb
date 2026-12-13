@@ -17,15 +17,15 @@ const cards = ['Fire', 'Water', 'Air'].map((element, i) => ({
 }))
 const spread = { name: 'three_card', card_count: 3, name_cn: '三牌阵', positions_cn: ['过去', '现在', '未来'] }
 
-test('tied elements are deterministic yet vary with question and deck, offline dialogue is playable', async t => {
+test('tied elements remain tied across questions and deck permutations, offline dialogue is playable', async t => {
   const choose = data.dominantElement
   assert.equal(choose(cards, '一'), choose([...cards], '一'))
-  assert.equal(new Set(Array.from({ length: 40 }, (_, i) => choose(cards, '问题' + i))).size, 3)
-  assert.ok(new Set(cards.map(c => choose([{ ...cards[0], name: c.name }, ...cards.slice(1)], '问题'))).size > 1)
+  assert.equal(choose(cards, '问题一'), null)
+  assert.equal(choose([...cards].reverse(), '问题二'), null)
   assert.equal(choose([...cards, cards[1]], '二'), 'Water')
   t.mock.method(api, 'divine', async () => { throw Error('unavailable') })
   const result = await data.consultTarotOracle({ question: '要出发吗？', cards })
-  assert.equal(result.schema, 2)
+  assert.equal(result.schema, 3)
   assert.equal(result.source, 'offline')
   assert.ok(result.offline)
   assert.equal(new Set(result.beats.map(b => b.emotion)).size, 3)
@@ -67,7 +67,7 @@ test('final pick prefetch, Undo, stale transports, slow/fast reveal, restart, na
   await engineBooted
   events.ready(false)
   await flush()
-  assert.equal(state.phase, 'question')
+  assert.equal(state.phase, 'listen')
   state.submitQuestion(true)
   assert.equal(state.phase, 'select')
   const deal = () => {
@@ -106,7 +106,8 @@ test('final pick prefetch, Undo, stale transports, slow/fast reveal, restart, na
   assert.equal(state.result.source, 'ai')
   assert.equal(state.journal[0].reading_id, 123)
   assert.deepEqual(state.journal[0].beats, state.result.beats)
-  assert.equal(state.storyBeats.length, 6)
+  assert.equal(state.storyBeats.length, 7)
+  assert.equal(state.storyBeats[4].kind, "connection")
   state.restart()
   deal()
   respond(2, 'server_fallback')

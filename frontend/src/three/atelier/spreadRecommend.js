@@ -1,13 +1,7 @@
-// Match only on submission. An explicit answer format outranks the subject.
-const intents = [
-  ['yes_no', /只问是非|是或否|只要一个答案|是不是|只(?:要|需|问)(?:回答)?是非/],
-  ['decision', /二选一|二择一|两选一|两个选择|两个选项|两条路|两种选择|两份工作|A或B|two-?choice|offer|去留|换工作|还是|选哪个|抉择|取舍/i],
-  ['relationship', /感情|爱情|恋爱|复合|前任|伴侣|婚姻|吵架|彼此|关系/],
-  ['situation_action_outcome', /怎么做|怎么办|下一步|行动|突破|卡住/],
-  ['year_ahead', /一年|今年|明年|半年|流年|四季|运势/],
-  ['shadow', /内耗|焦虑|迷茫|自我|阴影|恐惧|旧伤/],
-  ['celtic_cross', /复杂|全局|深度|彻底看清|人生方向/],
-]
+import rules from '../../../../backend/oracle/knowledge/intake_rules.json' with { type: 'json' }
+
+// The same ordered patterns are used by intake and by the local spread browser.
+const intents = rules.routes.map(([name, regex]) => [name, new RegExp(regex, 'i')])
 
 const whispers = {
   single_card: '让一张牌，替今天留下一盏灯。',
@@ -27,7 +21,7 @@ const whispers = {
 export function recommendSpread(question, spreads) {
   const text = (question || '').replace(/\s+/g, '')
   const name = intents.find(([, pattern]) => pattern.test(text))?.[0]
-  return spreads.find(s => s.name === name) || spreads.find(s => s.name === 'three_card') || spreads[0]
+  return spreads.find((s) => s.name === name) || spreads.find((s) => s.name === 'three_card') || spreads[0]
 }
 
 export function spreadWhisper(spread) {

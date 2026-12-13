@@ -16,10 +16,12 @@ const collection = computed(() => s.station === 'codex' && s.selected
       </button>
     </div>
     <div v-else-if="collection.length" class="at-static-cards" :class="{ many: collection.length > 3 }">
-      <button v-for="(item,i) in collection" :key="i" :disabled="item.revealed || s.station === 'yesno'"
+      <button v-for="(item,i) in collection" :class="{ resonant:s.currentBeat?.card_indices?.includes(i) }" :key="i" :disabled="item.revealed || s.station === 'yesno'"
         @click="s.station === 'daily' ? s.turnDaily() : s.reveal(i)">
         <img :src="item.revealed ? '/cards/' + item.card.img : CARD_BACK" :alt="item.revealed ? item.card.name_cn : '翻牌'" :class="{ inverted: item.revealed && item.reversed }">
       </button>
+      <img v-if="s.result?.clarifier" class="at-extra" :src="'/cards/'+s.result.clarifier.card.img"
+        :alt="'补牌 '+s.result.clarifier.card.name_cn" :class="{inverted:s.result.clarifier.card.reversed}">
     </div>
     <img v-else class="at-static-back" :src="CARD_BACK" alt="塔罗牌">
   </div>

@@ -4,10 +4,16 @@ import { createAtelierAudio } from '../three/atelier/audio.js'
 import { observeAtelierViewport } from './atelierViewport.js'
 import { useRouter } from 'vue-router'
 import { buildReadingStory } from '../three/atelier/storyScript.js'
-import { recommendSpread, spreadWhisper } from '../three/atelier/spreadRecommend.js'
+import { spreadWhisper } from '../three/atelier/spreadRecommend.js'
 import { commitTarotReading, consultTarotOracle, offlineScreenplay, loadDailyOracle, loadTarotCatalog } from './useTarotData.js'
 import { attachReadingId, loadJournal, saveJournalEntry, clearJournal, removeJournalEntry, snapshotCards } from './useTarotJournal.js'
 import { shuffleDeck, rollReversed, positionLabel, VERDICT_META, TONE_META } from './useTarotDeck.js'
+
+import { useOracleIntake } from './useOracleIntake.js'
+import { boundary, reasonFor, silentLabel } from '../three/atelier/intake.js'
+import { knowledge } from '../three/atelier/oracleRules.js'
+import { useOracleConversation } from './useOracleConversation.js'
+import { useOracleClarifier } from './useOracleClarifier.js'
 
 export const destinations = [
   ['ritual', '牌阵仪式', 'cards'], ['daily', '今日神谕', 'sun'], ['yesno', '是非一问', 'scale'],
@@ -16,7 +22,7 @@ export const destinations = [
 const names = Object.fromEntries(destinations.map(([id, title]) => [id, title]))
 const numerals = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 const whispers = {
-  question: '夜色沉下来了。今晚，你想看清什么？',
+  listen: '夜色沉下来了。今晚，你想看清什么？',
   pick: '别去算第几张。目光在哪张牌背上停住，就伸手请它出来。',
   dealing: '星阵已合。停一停呼吸，我们一张一张揭开。',
   reveal: '轻触牌面，让它自己开口。',
@@ -31,9 +37,9 @@ export function useTarotAtelier(props, root, canvas) {
   let manualSpread = false, inspectionTimer
   const s = reactive({
     station: props.initialStation, ready: false, stage: 'loading', fallback: false,
-    bgmState: 'locked', cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'question', allow: true,
-    indexOpen: false, positionHint: '', composing: false,
-    inVeil: computed(() => s.station === 'ritual' ? ['question', 'select'].includes(s.phase)
+    bgmState: 'locked', cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'listen', allow: true,
+    indexOpen: false, positionHint: '', composing: false, silent: false, framing: null, intakePending: false,
+    inVeil: computed(() => s.station === 'ritual' ? ['listen', 'frame', 'select'].includes(s.phase)
       : s.station === 'yesno' && !s.drawn.length),
     cards: [], spreads: [], spread: null, drawn: [], daily: null, selected: null,
     journal: loadJournal(), result: null, expanded: false, busy: false, notice: '', exporting: false,
@@ -65,6 +71,15 @@ export function useTarotAtelier(props, root, canvas) {
       if (s.phase === 'reveal') return '翻开牌面 · ' + s.revealed + ' / ' + i
       return s.spread?.name_cn
     }),
+  })
+
+  const resetIntake = useOracleIntake(s, phase, spread => {
+    if (manualSpread && s.spread) choose(s.spread)
+    else choose(spread, false)
+  })
+  const conversation = useOracleConversation(s)
+  const resetClarifier = useOracleClarifier(s, conversation, () => engine, () => shuffled, () => {
+    s.storyBeats = storyFor(s.result)
   })
 
   function applyStoryBeat(index) {
@@ -150,6 +165,9 @@ export function useTarotAtelier(props, root, canvas) {
 
   function reset() {
     cancelDraw()
+    resetIntake()
+    conversation.reset()
+    resetClarifier()
     clearTimeout(inspectionTimer)
     manualSpread = false
     shuffled = null
@@ -158,7 +176,7 @@ export function useTarotAtelier(props, root, canvas) {
     s.aligning = false
     engine?.setStoryBeat(null)
     Object.assign(s, {
-      menu: false, hover: '', phase: 'question', question: '', drawn: [], spread: null, allow: true,
+      menu: false, hover: '', phase: 'listen', question: '', drawn: [], spread: null, allow: true,
       indexOpen: false, positionHint: '', composing: false,
       expanded: false, fullScroll: false, storyBeats: [], storyIndex: 0, revealCue: '',
       busy: false, result: null, notice: '',
@@ -170,7 +188,7 @@ export function useTarotAtelier(props, root, canvas) {
     s.positionHint = ''
     s.indexOpen = s.composing = false
     s.phase = next
-    engine?.setRitualState(next, s.spread)
+    engine?.setRitualState(next === 'listen' || next === 'frame' ? 'question' : next, s.spread)
   }
 
   function restart() {
@@ -179,21 +197,16 @@ export function useTarotAtelier(props, root, canvas) {
     if (s.station === 'yesno') {
       engine?.setStation('yesno')
       engine?.setYesNoCard(null)
-    } else phase('question')
+    } else phase('listen')
   }
 
   function choose(spread, manual = true) {
     if (!spread || !s.inVeil || s.station !== 'ritual') return
     manualSpread = manual
+    if (manual && s.silent) s.notice = ''
     if (spread !== s.spread) s.allow = spread.allow_reversed !== false
     s.spread = spread
     phase('select')
-  }
-
-  function submitQuestion(browse = false) {
-    if (s.composing || s.phase !== 'question') return
-    if (manualSpread) choose(s.spread)
-    else choose(recommendSpread(browse ? '' : s.question, s.spreads), false)
   }
 
   function cycleSpread(delta) {
@@ -204,7 +217,9 @@ export function useTarotAtelier(props, root, canvas) {
 
   function shuffle() {
     if (!s.spread || s.phase !== 'select' || !s.cards.length) return
-    if (!s.question.trim()) return phase('question')
+    if (!s.silent && !s.question.trim()) return s.editQuestion()
+    if (reasonFor(s.question) === 'crisis') return phase('listen')
+    s.notice = ''
     shuffled = shuffleDeck(s.cards)
     s.cue = 'consecrate'
     phase('shuffle')
@@ -271,7 +286,7 @@ export function useTarotAtelier(props, root, canvas) {
     item.revealed = true
     const pos = positionLabel(s.spread, index)
     const name = item.card.name_cn || item.card.name
-    const hint = (item.reversed ? item.card.meanings_shadow : item.card.meanings_light)?.[0] || ''
+    const hint = knowledge(item.card.name)?.flip_cue || '请看牌面上的光影。'
     s.revealCue = `${pos}翻出了「${name}」${item.reversed ? '（逆位）' : ''}——${hint}`
   }
 
@@ -293,6 +308,8 @@ export function useTarotAtelier(props, root, canvas) {
 
   function askYesNo() {
     if (!s.question.trim() || s.busy || s.drawn.length || !s.cards.length) return
+    s.notice = boundary(s.question)
+    if (reasonFor(s.question) === 'crisis') return
     const card = shuffleDeck(s.cards)[0]
     const reversed = rollReversed()
     s.drawn = [{ card, reversed, revealed: false }]
@@ -305,19 +322,30 @@ export function useTarotAtelier(props, root, canvas) {
     // ceremony while asking the oracle for a real verdict, including offline.
     const mode = s.station === 'ritual' && s.spread?.name === 'yes_no' ? 'yesno' : s.station
     const spread = s.spread || s.spreads.find(x => x.name === (mode === 'yesno' ? 'yes_no' : 'single_card'))
-    const question = mode === 'daily' ? '今日指引 · ' + s.daily.date : s.question.trim()
+    const silent = mode !== 'daily' && s.silent
+    const question = silent ? '' : mode === 'daily' ? '今日指引 · ' + s.daily.date : s.question.trim()
     const cards = snapshotCards(s.drawn, spread)
-    const payload = cards.map((item, i) => {
-      const card = s.drawn[i].card
-      return {
-        ...item, keywords: [...(card.keywords || [])], yes_no: card.yes_no, element: card.element,
-        meaning: (item.reversed ? card.meanings_shadow : card.meanings_light)?.[0],
-      }
-    })
     return {
-      request: { question, cards: payload, spreadType: spread.name, mode },
-      journal: { question, cards, mode, spreadName: spread.name, spreadNameCn: s.spread?.name_cn || names[mode] },
+      request: { question, silent, cards, spreadType: spread.name, mode, allowReversed: s.allow },
+      journal: { question: silent ? silentLabel : question, silent, cards, mode, allowReversed: s.allow, spreadName: spread.name, spreadNameCn: s.spread?.name_cn || names[mode] },
     }
+  }
+
+  function progress(ticket, key, value) {
+    if (ticket !== prefetch) return
+    const part = ticket.partial
+    if (key === 'beats' || key === 'connections') part[key].push(value)
+    else if (key === 'closing') part.advice = value
+    else part[key] = value
+    if (ticket.revealed && part.opening) showPartial(ticket)
+  }
+
+  function showPartial(ticket) {
+    const initial = !s.result
+    s.busy = false
+    s.result = { ...ticket.partial, ...ticket.journal }
+    s.storyBeats = storyFor(s.result)
+    if (initial) startStory(s.storyBeats)
   }
 
   // The ticket itself is the draw token. Cancellation must also reject late transports
@@ -325,9 +353,10 @@ export function useTarotAtelier(props, root, canvas) {
   function prepareDraw() {
     cancelDraw()
     const ticket = { ...snapshotDraw(), controller: new AbortController(), result: null }
+    ticket.partial = { schema: 3, schema_version: 3, streaming: true, beats: [], connections: [] }
     prefetch = ticket
     const signal = ticket.controller.signal
-    ticket.ready = consultTarotOracle(ticket.request, { persist: false, signal })
+    ticket.ready = consultTarotOracle(ticket.request, { persist: false, signal, onEvent: (k,v) => progress(ticket,k,v) })
       .catch(() => signal.aborted ? null : offlineScreenplay(ticket.request))
       .then(result => {
         if (prefetch !== ticket) return
@@ -338,18 +367,22 @@ export function useTarotAtelier(props, root, canvas) {
 
   async function finishDraw() {
     const ticket = prefetch
-    if (!ticket || s.result || s.busy) return
+    if (!ticket || ticket.revealed) return
+    ticket.revealed = true
     if (!ticket.result) {
       s.busy = true
       engine?.setDrama('divine')
+      if (ticket.partial.opening) showPartial(ticket)
       await ticket.ready
     }
     if (prefetch !== ticket) return
     prefetch = null
     const { request, result, journal } = ticket
-    pendingResult = { ...result, ...journal }
+    const publicResult = { ...result }
+    delete publicResult.receipt
+    pendingResult = { ...publicResult, ...journal }
     const record = finishReading(ticket.story)
-    if (result.reading_id == null && result.schema === 2) {
+    if (result.reading_id == null && result.source !== 'offline' && [2,3].includes(result.schema)) {
       commitTarotReading(request, result, record?.id).then(id => {
         if (!record || !id) return
         attachReadingId(record.id, id)
@@ -369,7 +402,9 @@ export function useTarotAtelier(props, root, canvas) {
     const { request, journal } = snapshotDraw()
     const result = await consultTarotOracle(request)
     if (token !== session) return
-    pendingResult = { ...result, ...journal }
+    const publicResult = { ...result }
+    delete publicResult.receipt
+    pendingResult = { ...publicResult, ...journal }
     if (request.mode === 'yesno') {
       if (s.fallback) ceremonyDone('yesno')
       else engine.setYesNoVerdict(result.verdict)
@@ -386,8 +421,14 @@ export function useTarotAtelier(props, root, canvas) {
       record = saveJournalEntry(result)
       s.journal = loadJournal()
     } catch { s.notice = '浏览器未能保存手记，请先导出本次解读。' }
+    const streaming = s.result?.streaming
     s.result = record || result
-    startStory(prepared)
+    if (!streaming) startStory(prepared)
+    else {
+      s.storyBeats = prepared || storyFor(s.result)
+      omitNarrative = !s.storyBeats.some(b => b.kind === 'narrative')
+      if (s.storyIndex >= s.storyBeats.length) applyStoryBeat(0)
+    }
     return record
   }
 
@@ -410,7 +451,7 @@ export function useTarotAtelier(props, root, canvas) {
       dailyRequest.then(data => { if (alive) s.daily = data })
     }
     if (s.station === 'yesno') engine?.setYesNoCard(null)
-    if (s.station === 'ritual' && !pendingReplay) phase('question')
+    if (s.station === 'ritual' && !pendingReplay) phase('listen')
     if (!s.cards.length) return
     if (s.station === 'codex') inspect(s.selected || s.cards[0])
     if (s.station === 'ritual' && pendingReplay) {
@@ -418,11 +459,13 @@ export function useTarotAtelier(props, root, canvas) {
       pendingReplay = null
       const spread = s.spreads.find(x => x.name === entry.spreadName) || s.spreads.find(x => x.card_count === entry.cards.length)
       s.spread = spread
-      s.question = entry.question
+      s.silent = Boolean(entry.silent)
+      s.question = s.silent ? '' : entry.question
       s.result = entry
       s.drawn = entry.cards.map(c => ({ card: s.cards.find(x => x.name === c.name) || c, reversed: c.reversed, revealed: true }))
       s.phase = 'reading'
       engine?.replayJournalReading(spread, entry.cards)
+      if (entry.clarifier) engine?.showClarifier(entry.clarifier, false)
       engine?.setTone(entry.tone)
       startStory()
     }
@@ -485,7 +528,7 @@ export function useTarotAtelier(props, root, canvas) {
 
   Object.assign(s, {
     go, choose, shuffle, pick, pickNext, undo, reveal, revealAll, restart, turnDaily, askYesNo, consult,
-    submitQuestion, cycleSpread, editQuestion: () => phase('question'),
+    cycleSpread,
     inspect, replay, changeJournal, download, stepStory, jumpStory, jumpStoryToCard,
     replayStory: () => startStory(), closeStory, reopenStory, setSpeaking,
     triggerSpeakPulse(last) { engine?.triggerSpeakPulse(last) },

@@ -56,8 +56,9 @@ function cardLeadLine({ pos, name, reversed, index, total, station }) {
  */
 export function buildReadingStory({ result, drawn = [], spread = null, station = 'ritual' }) {
   if (!result) return []
+  if (result.cinema) result = { ...result, ...result.cinema, advice: result.cinema.closing }
   const beats = []
-  const screenplay = result.schema === 2 && Array.isArray(result.beats) && result.beats.length
+  const screenplay = (result.schema === 2 || result.schema_version === 3) && Array.isArray(result.beats)
     ? new Map(result.beats.map(beat => [beat.cardIndex, beat])) : null
   const toneLabel = TONE_META[result.tone]?.label || ''
   const verdictMeta = VERDICT_META[result.verdict]
@@ -91,6 +92,7 @@ export function buildReadingStory({ result, drawn = [], spread = null, station =
     const name = card.name_cn || card.name || `第 ${index + 1} 张`
     const orientation = reversed ? '逆位' : '正位'
     const line = screenplay?.get(index)
+    if (result.streaming && !line) return
     const emotion = line ? (Object.hasOwn(emotionPose, line.emotion) ? line.emotion : 'observe')
       : reversed ? 'remember' : 'observe'
     let text = line?.text
@@ -111,6 +113,14 @@ export function buildReadingStory({ result, drawn = [], spread = null, station =
     })
   })
 
+  for (const [i, link] of (result.connections || []).entries()) {
+    const ids = link.card_indices
+    if (!Array.isArray(ids) || ids.length < 2 || ids.length > 3 || new Set(ids).size !== ids.length ||
+      !ids.every(index => Number.isInteger(index) && index >= 0 && index < items.length)) continue
+    beats.push({ id: 'link-'+i, kind: 'connection', text: link.text, badge: '牌间呼应',
+      cardLabel: ids.map(index => result.cards?.[index]?.name_cn).join(' · '),
+      cardIndex: ids[0], card_indices: ids, linksTo: ids.slice(1), pose: 'divine', emotion: 'observe', weight: .7 })
+  }
   // Narrative Echo beat (only when live AI or long oracle prose adds fresh voice beyond card list)
   const interp = (screenplay ? result.synthesis || '' : result.interpretation || '').trim()
   if (interp && (screenplay ? items.length > 1 : interp !== openingText && !result.offline)) {
@@ -129,6 +139,7 @@ export function buildReadingStory({ result, drawn = [], spread = null, station =
 
   // Finale beat: Parting candlelight words
   const advice = (result.advice || '').trim()
+  if (!advice && result.streaming) return beats
   beats.push({
     id: 'advice',
     kind: 'advice',
@@ -142,5 +153,21 @@ export function buildReadingStory({ result, drawn = [], spread = null, station =
     pose: screenplay ? 'bless' : result.tone === 'cautionary' || result.verdict === 'no' ? 'guide' : 'celebrate',
   })
 
+  if (result.clarifier) {
+    const { card, text, card_indices } = result.clarifier
+    beats.push({ id: 'clarifier', kind: 'clarifier', badge: '补牌 · '+card.name_cn, cardLabel: card.orientation,
+      cardIndex: -1, card_indices, reversed: card.reversed, text, pose: 'guide', emotion: 'reassure', weight: .55, linksTo: [] })
+  }
   return beats
+}
+
+// Group entire sentences for the subtitle band. Never manufacture a new ending.
+export function subtitlePages(text, budget = 72) {
+  const parts = text.match(/[^。！？!?]+[。！？!?]+[”」』]*|[\s\S]+$/g) || ['']
+  const pages = []
+  for (const part of parts) {
+    if (!pages.length || pages.at(-1).length + part.length > budget) pages.push(part)
+    else pages[pages.length - 1] += part
+  }
+  return pages.join('') === text ? pages : [text]
 }
