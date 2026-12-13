@@ -1,0 +1,3026 @@
+{
+  "The Fool": {
+    "name_cn": "愚者",
+    "element": "Air",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thefool.jpeg",
+    "rank": 0,
+    "family": "major",
+    "visual_anchors": [
+      "白狗跃在脚边",
+      "旅人背着小包走到崖边"
+    ],
+    "flip_cue": "白狗跃在脚边，旅人背着小包走到崖边。",
+    "motifs": [
+      "白花",
+      "白狗"
+    ],
+    "upright_core": "带着好奇试走一段",
+    "reversals": {
+      "blocked": "脚步停在出发之前",
+      "internalized": "想独自试一条新路",
+      "release": "放下非有把握才出发的顾虑",
+      "excess": "只顾新鲜忘了看脚下"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "白狗",
+      "小狗",
+      "脚边",
+      "包袱",
+      "小包",
+      "悬崖",
+      "崖",
+      "脚下",
+      "行囊"
+    ],
+    "spoken": "旅人抬头望远，脚边的小狗却把目光引回脚下。",
+    "focus_image": "崖边的白狗",
+    "reflection": "把好奇心和非得走到底的承诺分开，哪一步迈出去还能回来？"
+  },
+  "The Magician": {
+    "name_cn": "魔术师",
+    "element": "Air",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "themagician.jpeg",
+    "rank": 1,
+    "family": "major",
+    "visual_anchors": [
+      "一手举杖",
+      "一手指向地面"
+    ],
+    "flip_cue": "一手举杖，一手指向地面。",
+    "motifs": [
+      "无限符号"
+    ],
+    "upright_core": "把手里的本领用起来",
+    "reversals": {
+      "blocked": "工具齐了却还搭不上手",
+      "internalized": "私下练习想说的话",
+      "release": "松开对完美表现的要求",
+      "excess": "太想掌控别人的反应"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "举杖",
+      "杖",
+      "指地",
+      "指向",
+      "手指",
+      "指尖",
+      "地面",
+      "举手"
+    ],
+    "spoken": "一手向天，一手指地，一个念头才有了落脚处。",
+    "focus_image": "举杖与指地的两只手",
+    "reflection": "手边有的东西和真正用得上的东西不总相同，拿一件出来试试就知道。"
+  },
+  "The High Priestess": {
+    "name_cn": "女祭司",
+    "element": "Water",
+    "yes_no": "maybe",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thehighpriestess.jpeg",
+    "rank": 2,
+    "family": "major",
+    "visual_anchors": [
+      "黑白双柱之间",
+      "卷轴半掩在衣袍下"
+    ],
+    "flip_cue": "黑白双柱之间，卷轴半掩在衣袍下。",
+    "motifs": [
+      "新月",
+      "双柱"
+    ],
+    "upright_core": "留点安静听清直觉",
+    "reversals": {
+      "blocked": "线索还藏在表面之下",
+      "internalized": "有些感受暂时只想自己知道",
+      "release": "守了很久的话可以慢慢说了",
+      "excess": "把沉默当成唯一的回答"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "黑白",
+      "柱",
+      "卷轴",
+      "衣袍",
+      "帷幕",
+      "半掩"
+    ],
+    "spoken": "卷轴还藏着半边，有些话，迟一会儿再读也好。",
+    "focus_image": "半掩的卷轴",
+    "reflection": "有些沉默是留给自己辨认感受的，有些则是重要的消息还没到齐。"
+  },
+  "The Empress": {
+    "name_cn": "女皇",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "theempress.jpeg",
+    "rank": 3,
+    "family": "major",
+    "visual_anchors": [
+      "戴星冠的人坐在麦田旁",
+      "身边靠着心形盾"
+    ],
+    "flip_cue": "戴星冠的人坐在麦田旁，身边靠着心形盾。",
+    "motifs": [
+      "麦穗"
+    ],
+    "upright_core": "给生长留出时间和照料",
+    "reversals": {
+      "blocked": "照料别人的力气有些接不上",
+      "internalized": "先把温柔留给自己",
+      "release": "照顾可以分给别人一点",
+      "excess": "照顾得太满挤走了余地"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "星冠",
+      "麦田",
+      "麦穗",
+      "麦子",
+      "盾",
+      "麦浪"
+    ],
+    "spoken": "麦田旁也放着盾，温柔和自护原来能坐在一起。",
+    "focus_image": "麦田旁的盾",
+    "reflection": "长久的照顾要有补给。若把照料自己也算进去，原先的安排还够宽裕吗？"
+  },
+  "The Emperor": {
+    "name_cn": "皇帝",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "theemperor.jpeg",
+    "rank": 4,
+    "family": "major",
+    "visual_anchors": [
+      "石座刻着羊头",
+      "红袍下露出铠甲"
+    ],
+    "flip_cue": "石座刻着羊头，红袍下露出铠甲。",
+    "motifs": [
+      "王冠"
+    ],
+    "upright_core": "说清界限与责任",
+    "reversals": {
+      "blocked": "规矩看似森严，究竟谁有权作主却没说清",
+      "internalized": "想给自己立一条规矩",
+      "release": "僵硬的规矩有了商量的余地",
+      "excess": "怕权责说不清，反而把每个细节都管在手里"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "石座",
+      "羊头",
+      "羊角",
+      "石椅",
+      "红袍",
+      "铠甲",
+      "盔甲",
+      "甲胄"
+    ],
+    "spoken": "袍子底下还有铠甲，坐稳了也未必能卸下防备。",
+    "focus_image": "红袍下的铠甲",
+    "reflection": "责任和决定权最好落在同一处。两者若分开，细枝末节也容易变成争夺。"
+  },
+  "The Hierophant": {
+    "name_cn": "教皇",
+    "element": "Earth",
+    "yes_no": "maybe",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thehierophant.jpeg",
+    "rank": 5,
+    "family": "major",
+    "visual_anchors": [
+      "两人跪在红袍人面前",
+      "脚边有交叉的钥匙"
+    ],
+    "flip_cue": "两人跪在红袍人面前，脚边有交叉的钥匙。",
+    "motifs": [
+      "三重冠"
+    ],
+    "upright_core": "从共同的规矩里找支持",
+    "reversals": {
+      "blocked": "旧规矩回答不了新难题",
+      "internalized": "开始私下审视一直相信的事",
+      "release": "可以另找合身的做法",
+      "excess": "太在意权威的准许"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "钥匙",
+      "交叉",
+      "跪",
+      "红袍"
+    ],
+    "spoken": "两把钥匙交在一起，让人想起规矩也有来由。",
+    "focus_image": "交叉的钥匙",
+    "reflection": "一条规矩最初想保护什么，和今天还要不要照办，是可以分开商量的。"
+  },
+  "The Lovers": {
+    "name_cn": "恋人",
+    "element": "Air",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "TheLovers.jpg",
+    "rank": 6,
+    "family": "major",
+    "visual_anchors": [
+      "天使张开双翼",
+      "两个人分立在树前"
+    ],
+    "flip_cue": "天使张开双翼，两个人分立在树前。",
+    "motifs": [
+      "远山",
+      "天使"
+    ],
+    "upright_core": "按珍视的东西作选择",
+    "reversals": {
+      "blocked": "两边看重的事还没对齐",
+      "internalized": "先辨认自己真正的偏爱",
+      "release": "松开讨好双方的执念",
+      "excess": "为求一致让出太多"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "天使",
+      "双翼",
+      "翅膀",
+      "树",
+      "两人",
+      "两个人"
+    ],
+    "spoken": "翅膀在上方展开，树前的两个人却各自站着。",
+    "focus_image": "天使展开的双翼",
+    "reflection": "若没人为这个选择鼓掌，自己还会不会认它？这能分清偏爱和认同。"
+  },
+  "The Chariot": {
+    "name_cn": "战车",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thechariot.jpeg",
+    "rank": 7,
+    "family": "major",
+    "visual_anchors": [
+      "星幕下的车前",
+      "一黑一白两尊狮身人面像并排卧着"
+    ],
+    "flip_cue": "星幕下的车前，一黑一白两尊狮身人面像并排卧着。",
+    "motifs": [
+      "城墙"
+    ],
+    "upright_core": "把不同的力气带往同一方向",
+    "reversals": {
+      "blocked": "方向不同让脚步停住",
+      "internalized": "心里还在校准去处",
+      "release": "可以暂时放下争先的心",
+      "excess": "太急着推进压过了别人的声音"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "星幕",
+      "黑白",
+      "一黑一白",
+      "狮身",
+      "卧",
+      "车前"
+    ],
+    "spoken": "车前的一黑一白还卧着，出发前得先认准方向。",
+    "focus_image": "并卧的狮身人面像",
+    "reflection": "两股力气不必彼此相同，至少要先议定，究竟往哪里走才算抵达。"
+  },
+  "Strength": {
+    "name_cn": "力量",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thestrength.jpeg",
+    "rank": 8,
+    "family": "major",
+    "visual_anchors": [
+      "白衣人俯身",
+      "双手贴着狮子的嘴"
+    ],
+    "flip_cue": "白衣人俯身，双手贴着狮子的嘴。",
+    "motifs": [
+      "无限符号",
+      "狮子"
+    ],
+    "upright_core": "耐心靠近强烈的感受",
+    "reversals": {
+      "blocked": "力气还没有回来",
+      "internalized": "在心里安顿那股怒气",
+      "release": "不必时时证明自己能撑住",
+      "excess": "把克制变成了压抑"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "狮",
+      "白衣",
+      "俯身",
+      "双手",
+      "嘴"
+    ],
+    "spoken": "她把双手贴近狮口，那份镇静比用力更动人。",
+    "focus_image": "狮子嘴边的双手",
+    "reflection": "真正柔和的力气也能叫停。若每回都是一方忍耐，那份安静就值得多看一眼。"
+  },
+  "The Hermit": {
+    "name_cn": "隐者",
+    "element": "Earth",
+    "yes_no": "maybe",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thehermit.jpeg",
+    "rank": 9,
+    "family": "major",
+    "visual_anchors": [
+      "灰袍老人提着灯",
+      "另一手拄杖"
+    ],
+    "flip_cue": "灰袍老人提着灯，另一手拄杖。",
+    "motifs": [
+      "积雪",
+      "提灯"
+    ],
+    "upright_core": "独处一会儿看清近处的路",
+    "reversals": {
+      "blocked": "独处没能带来清静",
+      "internalized": "辨别是在躲开独处，还是独自扛得太久、不肯求助",
+      "release": "独自想了很久也可以找人谈谈",
+      "excess": "退得太远让人难以靠近"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "灯",
+      "灰袍",
+      "拄杖",
+      "手杖",
+      "积雪"
+    ],
+    "spoken": "手里的灯照得到几步远，走一步，光也跟一步。",
+    "focus_image": "提在手里的灯",
+    "reflection": "留一段无人催促的时间，再看看独处使人更清楚，还是使一句求助更难说出口。"
+  },
+  "Wheel of Fortune": {
+    "name_cn": "命运之轮",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "wheeloffortune.jpeg",
+    "rank": 10,
+    "family": "major",
+    "visual_anchors": [
+      "轮子周围",
+      "四角的带翼身影各有一本书"
+    ],
+    "flip_cue": "轮子周围，四角的带翼身影各有一本书。",
+    "motifs": [
+      "轮顶的剑"
+    ],
+    "upright_core": "在变化的周期里找时机",
+    "reversals": {
+      "blocked": "转机尚需等待",
+      "internalized": "留意心里重复出现的念头",
+      "release": "旧的循环开始松动",
+      "excess": "一味等运气替自己转向"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "轮子",
+      "轮缘",
+      "圆轮",
+      "轮盘",
+      "书",
+      "翼",
+      "四角"
+    ],
+    "spoken": "轮子会转，四角的书却还翻在各自那一页。",
+    "focus_image": "四角的书",
+    "reflection": "一次顺逆未必能说明本事。等这一阵风换了方向，手里还留得住什么？"
+  },
+  "Justice": {
+    "name_cn": "正义",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "justice.jpeg",
+    "rank": 11,
+    "family": "major",
+    "visual_anchors": [
+      "人物端坐在两根石柱之间",
+      "一手举剑一手托着天平"
+    ],
+    "flip_cue": "人物端坐在两根石柱之间，一手举剑一手托着天平。",
+    "motifs": [
+      "帷幕",
+      "双柱",
+      "天平"
+    ],
+    "upright_core": "把代价和权利放在一起称量",
+    "reversals": {
+      "blocked": "衡量双方的尺子还不一样",
+      "internalized": "重新审视给自己的评价",
+      "release": "放下对自己的苛责",
+      "excess": "太计较对错听不见难处"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "剑",
+      "天平",
+      "石柱",
+      "双柱",
+      "柱子",
+      "端坐"
+    ],
+    "spoken": "剑立得直，天平却要等两边的分量都放上去。",
+    "focus_image": "双柱间的天平",
+    "reflection": "让双方交换一下位置，若有人立刻想改条款，分量不对的地方就露出来了。"
+  },
+  "The Hanged Man": {
+    "name_cn": "倒吊人",
+    "element": "Water",
+    "yes_no": "no",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thehangedman.jpeg",
+    "rank": 12,
+    "family": "major",
+    "visual_anchors": [
+      "一只脚踝悬在横木上",
+      "另一条腿弯了起来"
+    ],
+    "flip_cue": "一只脚踝悬在横木上，另一条腿弯了起来。",
+    "motifs": [
+      "光环",
+      "横木"
+    ],
+    "upright_core": "换个角度看这段停顿",
+    "reversals": {
+      "blocked": "等了很久仍看不到转机",
+      "internalized": "表面没动心里却在换角度",
+      "release": "可以结束没有期限的等待",
+      "excess": "把自己的需要一再搁置"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "脚踝",
+      "横木",
+      "弯",
+      "悬",
+      "一只脚",
+      "倒挂",
+      "吊着"
+    ],
+    "spoken": "一只脚悬在横木上，眼前的天地就换了个方向。",
+    "focus_image": "悬在横木上的脚踝",
+    "reflection": "等待最好有个缘由。若再等一阵会多知道一件关键的事，这段停顿就有了分量。"
+  },
+  "Death": {
+    "name_cn": "死神",
+    "element": "Water",
+    "yes_no": "no",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "death.jpeg",
+    "rank": 13,
+    "family": "major",
+    "visual_anchors": [
+      "白马上举起黑旗",
+      "旗上开着白玫瑰"
+    ],
+    "flip_cue": "白马上举起黑旗，旗上开着白玫瑰。",
+    "motifs": [
+      "双塔",
+      "白马",
+      "白玫瑰"
+    ],
+    "upright_core": "给告别留出位置",
+    "reversals": {
+      "blocked": "旧安排还没能结束",
+      "internalized": "心里已经在做告别",
+      "release": "对改变的抗拒开始松开",
+      "excess": "急着切断仍需交代的牵连"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "白马",
+      "黑旗",
+      "玫瑰",
+      "白花"
+    ],
+    "spoken": "黑旗上开着一朵白玫瑰，告别里也有值得带走的东西。",
+    "focus_image": "黑旗上的白玫瑰",
+    "reflection": "结束一段安排，不等于否定当初的投入。那段时间教会你的东西仍可以带走。"
+  },
+  "Temperance": {
+    "name_cn": "节制",
+    "element": "Fire",
+    "yes_no": "maybe",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "temperance.jpeg",
+    "rank": 14,
+    "family": "major",
+    "visual_anchors": [
+      "天使在两只杯子间倒水",
+      "一脚踏在水里"
+    ],
+    "flip_cue": "天使在两只杯子间倒水，一脚踏在水里。",
+    "motifs": [
+      "双容器",
+      "天使"
+    ],
+    "upright_core": "试出双方都能接受的分量",
+    "reversals": {
+      "blocked": "两边的步调还对不上",
+      "internalized": "先调匀自己的节奏",
+      "release": "不必每一次都做调停的人",
+      "excess": "一味折中让本意变淡"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "倒水",
+      "水流",
+      "杯",
+      "水中",
+      "水里",
+      "天使"
+    ],
+    "spoken": "杯间那道细水，快了会洒，慢了才尝得出分寸。",
+    "focus_image": "杯间的水",
+    "reflection": "合适的分寸，要看两边能否长久接受。若每次都靠同一个人迁就，平静也会很累。"
+  },
+  "The Devil": {
+    "name_cn": "恶魔",
+    "element": "Earth",
+    "yes_no": "no",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thedevil.jpeg",
+    "rank": 15,
+    "family": "major",
+    "visual_anchors": [
+      "两个人颈间的锁链垂向台座",
+      "火把朝下"
+    ],
+    "flip_cue": "两个人颈间的锁链垂向台座，火把朝下。",
+    "motifs": [
+      "倒五角星",
+      "锁链"
+    ],
+    "upright_core": "看清欲望和依赖的代价",
+    "reversals": {
+      "blocked": "想走开却还有牵绊",
+      "internalized": "承认一份不容易开口的渴望",
+      "release": "挣脱执念，拿回说不的自由",
+      "excess": "连每次放松都要受欲望支配"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "颈",
+      "脖",
+      "链",
+      "火把",
+      "台座"
+    ],
+    "spoken": "那两个人的链圈松松垂着，容得下一句「我不想」。",
+    "focus_image": "颈间垂着的锁链",
+    "reflection": "能够拒绝一次小小的要求，也就不必靠彻底消失来证明自己仍有选择。"
+  },
+  "The Tower": {
+    "name_cn": "高塔",
+    "element": "Fire",
+    "yes_no": "no",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thetower.jpeg",
+    "rank": 16,
+    "family": "major",
+    "visual_anchors": [
+      "闪电击中塔顶",
+      "王冠落向一旁"
+    ],
+    "flip_cue": "闪电击中塔顶，王冠落向一旁。",
+    "motifs": [
+      "火焰",
+      "闪电"
+    ],
+    "upright_core": "看见旧结构承受不了的压力",
+    "reversals": {
+      "blocked": "裂缝被暂时遮住了",
+      "internalized": "心里的旧看法正在动摇",
+      "release": "提前卸去压力，给变化留出缓冲",
+      "excess": "把每次摇晃都当成崩塌"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "雷电",
+      "闪电",
+      "塔顶",
+      "王冠",
+      "冠冕"
+    ],
+    "spoken": "那顶被闪电掀落的王冠，究竟是谁要人戴上的？",
+    "focus_image": "被掀开的王冠",
+    "reflection": "一条旧假设经不起推敲，和整件事都要垮掉，相距很远。先辨认动摇的是哪一条。"
+  },
+  "The Star": {
+    "name_cn": "星星",
+    "element": "Air",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thestar.jpeg",
+    "rank": 17,
+    "family": "major",
+    "visual_anchors": [
+      "大星下",
+      "两只水罐分别向池里和地上倾倒"
+    ],
+    "flip_cue": "大星下，两只水罐分别向池里和地上倾倒。",
+    "motifs": [
+      "双容器"
+    ],
+    "upright_core": "让希望从日常补给里回来",
+    "reversals": {
+      "blocked": "希望暂时很难触到",
+      "internalized": "重新拾起一个私下的愿望",
+      "release": "可以放下对失望的防备",
+      "excess": "只顾遥远的愿望忘了眼前的需要"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "水罐",
+      "罐",
+      "倾倒",
+      "倒水",
+      "池",
+      "大星",
+      "水壶"
+    ],
+    "spoken": "一罐水回到池里，给地面的那一罐也没有少。",
+    "focus_image": "同时向池和地面倾倒的水罐",
+    "reflection": "哪一件小事做完会让人还想再来一次？那种愿意回来，往往比一时振奋更可靠。"
+  },
+  "The Moon": {
+    "name_cn": "月亮",
+    "element": "Water",
+    "yes_no": "no",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "themoon.jpeg",
+    "rank": 18,
+    "family": "major",
+    "visual_anchors": [
+      "两座塔之间有条弯路",
+      "水里探出一只螯虾"
+    ],
+    "flip_cue": "两座塔之间有条弯路，水里探出一只螯虾。",
+    "motifs": [
+      "双塔",
+      "螯虾"
+    ],
+    "upright_core": "在模糊中分辨事实与猜想",
+    "reversals": {
+      "blocked": "线索还不够清楚",
+      "internalized": "留意心里反复浮起的画面",
+      "release": "雾气渐散，猜测可以逐一核对",
+      "excess": "让想象填满了所有空白"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "塔",
+      "路",
+      "螯虾",
+      "虾",
+      "水面",
+      "弯道"
+    ],
+    "spoken": "走在两座塔之间，能看清的只有弯路前这一段。",
+    "focus_image": "两塔间的弯路",
+    "reflection": "把最希望发生的和最怕发生的各想一遍，拿掉两头的想象，中间还剩哪些实情？"
+  },
+  "The Sun": {
+    "name_cn": "太阳",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "thesun.jpeg",
+    "rank": 19,
+    "family": "major",
+    "visual_anchors": [
+      "孩子骑着白马高举红旗",
+      "身后是围墙和向日葵"
+    ],
+    "flip_cue": "孩子骑着白马高举红旗，身后是围墙和向日葵。",
+    "motifs": [
+      "太阳",
+      "白马",
+      "向日葵"
+    ],
+    "upright_core": "把好消息和心意坦白说出来",
+    "reversals": {
+      "blocked": "光仍在，成果却未必已被充分看见",
+      "internalized": "喜悦还想悄悄留给自己",
+      "release": "放下时时都要快乐的压力",
+      "excess": "盲目乐观掩住了疲倦"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "孩子",
+      "孩童",
+      "小孩",
+      "白马",
+      "红旗",
+      "向日葵",
+      "围墙",
+      "花墙"
+    ],
+    "spoken": "红旗举得那么高，才叫人远远望见。",
+    "focus_image": "孩子举着的红旗",
+    "reflection": "一件事做得好，和别人知道它好在哪里，隔着一道容易被忽略的距离。"
+  },
+  "Judgement": {
+    "name_cn": "审判",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "judgement.jpeg",
+    "rank": 20,
+    "family": "major",
+    "visual_anchors": [
+      "号角下垂着十字旗",
+      "下面的人纷纷举起双臂"
+    ],
+    "flip_cue": "号角下垂着十字旗，下面的人纷纷举起双臂。",
+    "motifs": [
+      "天使",
+      "十字旗"
+    ],
+    "upright_core": "听见召唤后重新作答",
+    "reversals": {
+      "blocked": "还没准备好回应",
+      "internalized": "正在心里重看过去的选择",
+      "release": "旧的自责可以放下了",
+      "excess": "不停给自己打分"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "号角",
+      "喇叭",
+      "十字旗",
+      "双臂",
+      "举起",
+      "伸手"
+    ],
+    "spoken": "号角响起，有人举起双臂，听见以后还要回应。",
+    "focus_image": "号角",
+    "reflection": "听到召唤之后仍可以选择如何回答。尤其要分清，究竟是谁在叫自己的名字。"
+  },
+  "The World": {
+    "name_cn": "世界",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "None",
+    "arcana": "Major",
+    "img": "theworld.jpeg",
+    "rank": 21,
+    "family": "major",
+    "visual_anchors": [
+      "花环围着起舞的人",
+      "双手各持一根短杖"
+    ],
+    "flip_cue": "花环围着起舞的人，双手各持一根短杖。",
+    "motifs": [
+      "花环"
+    ],
+    "upright_core": "收好这一程带来的经验",
+    "reversals": {
+      "blocked": "还差一件收尾的事",
+      "internalized": "在心里确认自己走了多远",
+      "release": "不必等所有人认可才算完成",
+      "excess": "为了圆满迟迟不肯交卷"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "花环",
+      "跳舞",
+      "起舞",
+      "舞者",
+      "短杖",
+      "两根"
+    ],
+    "spoken": "花环围成一圈，里面的人还在跳舞。",
+    "focus_image": "花环里的舞者",
+    "reflection": "事情完成有两种滋味，一种是终于交差，一种是即使没人检查也愿意就此落笔。"
+  },
+  "Ace of Cups": {
+    "name_cn": "圣杯王牌",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "aceofcups.jpeg",
+    "rank": 1,
+    "family": "pip",
+    "visual_anchors": [
+      "白鸽飞向杯口",
+      "水从杯沿流下"
+    ],
+    "flip_cue": "白鸽飞向杯口，水从杯沿流下。",
+    "motifs": [
+      "水面"
+    ],
+    "upright_core": "给初生的感受一个入口",
+    "reversals": {
+      "blocked": "心意暂时说不出口",
+      "internalized": "温柔先流回自己心里",
+      "release": "压住的心意可以流出来了",
+      "excess": "一下子给出去太多"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "白鸽",
+      "鸽子",
+      "杯口",
+      "杯沿",
+      "流下",
+      "溢",
+      "水流"
+    ],
+    "spoken": "从杯沿流下的水，让人看见一只杯子能盛多少。",
+    "focus_image": "杯口的白鸽",
+    "reflection": "有了感受不一定急着给它命名，给它留点时间，看看它是否还愿意往外流。"
+  },
+  "Two of Cups": {
+    "name_cn": "圣杯二",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "twoofcups.jpeg",
+    "rank": 2,
+    "family": "pip",
+    "visual_anchors": [
+      "两人相对举杯",
+      "上方是带翼的狮头"
+    ],
+    "flip_cue": "两人相对举杯，上方是带翼的狮头。",
+    "motifs": [
+      "双杯"
+    ],
+    "upright_core": "相互回应需要两个人都愿意举杯",
+    "reversals": {
+      "blocked": "双方还没找到相遇的时刻",
+      "internalized": "想先听清自己要怎样被对待",
+      "release": "放下必须同步的期待",
+      "excess": "为了亲近忘记了区别"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "各举",
+      "两杯",
+      "两只杯",
+      "相对",
+      "举杯",
+      "碰杯",
+      "狮头",
+      "酒杯",
+      "递杯",
+      "杯子"
+    ],
+    "spoken": "两个人各举一杯，彼此靠近的那一半得各走各的。",
+    "focus_image": "两人相对举杯",
+    "reflection": "先举杯的那个人可以表达善意，碰不碰得上，却得等另一只手也有了动作。"
+  },
+  "Three of Cups": {
+    "name_cn": "圣杯三",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "threeofcups.jpeg",
+    "rank": 3,
+    "family": "pip",
+    "visual_anchors": [
+      "三个人把杯子举在一起",
+      "脚边散着果实"
+    ],
+    "flip_cue": "三个人把杯子举在一起，脚边散着果实。",
+    "motifs": [
+      "果实"
+    ],
+    "upright_core": "让朋友分担喜悦与难处",
+    "reversals": {
+      "blocked": "暂时难融入人群",
+      "internalized": "想留一点私人的快乐",
+      "release": "从不合身的圈子里退出来",
+      "excess": "聚会太多反而疲倦"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "三人",
+      "三个人",
+      "举杯",
+      "果实",
+      "杯子"
+    ],
+    "spoken": "三只杯子举到了一处，脚边还有散落的果实。",
+    "focus_image": "三人高举的杯子",
+    "reflection": "看一看热闹散去以后，还有谁能坐下来，听完那句不太容易说出口的话。"
+  },
+  "Four of Cups": {
+    "name_cn": "圣杯四",
+    "element": "Water",
+    "yes_no": "no",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "fourofcups.jpeg",
+    "rank": 4,
+    "family": "pip",
+    "visual_anchors": [
+      "树下的人抱着双臂",
+      "云中伸出一只捧杯的手"
+    ],
+    "flip_cue": "树下的人抱着双臂，云中伸出一只捧杯的手。",
+    "motifs": [
+      "树"
+    ],
+    "upright_core": "给迟疑一点辨认的时间",
+    "reversals": {
+      "blocked": "眼下还接不住新的邀请",
+      "internalized": "分辨平静和麻木",
+      "release": "重新看见眼前的邀请",
+      "excess": "挑得太久错过了回应"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "树",
+      "抱臂",
+      "双臂",
+      "交叉",
+      "云",
+      "捧杯",
+      "递",
+      "杯子",
+      "第四杯"
+    ],
+    "spoken": "树下的双臂抱得那么紧，眼前递来的杯子可以先不接。",
+    "focus_image": "树下抱着的双臂",
+    "reflection": "当眼前的选项都提不起兴致，先分清是真的不想要，还是眼下连选择都觉得费力。"
+  },
+  "Five of Cups": {
+    "name_cn": "圣杯五",
+    "element": "Water",
+    "yes_no": "no",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "fiveofcups.jpeg",
+    "rank": 5,
+    "family": "pip",
+    "visual_anchors": [
+      "黑袍人低头看着倒下的三只杯",
+      "身后两只还立着"
+    ],
+    "flip_cue": "黑袍人低头看着倒下的三只杯，身后两只还立着。",
+    "motifs": [
+      "桥"
+    ],
+    "upright_core": "允许失落，也留意还在的支持",
+    "reversals": {
+      "blocked": "难过还找不到出口",
+      "internalized": "私下怀念失去的部分",
+      "release": "开始回头看还在身边的人",
+      "excess": "反复清点失去的东西"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "黑袍",
+      "低头",
+      "倒下",
+      "翻倒",
+      "倒了",
+      "三只",
+      "两只",
+      "杯子",
+      "立着"
+    ],
+    "spoken": "目光落在倒下的杯子上，背后那两只还在等人回头。",
+    "focus_image": "身后还立着的两只杯",
+    "reflection": "有一部分失望值得好好承认。剩下的好意，不必拿来抵掉已经受过的损失。"
+  },
+  "Six of Cups": {
+    "name_cn": "圣杯六",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "sixofcups.jpeg",
+    "rank": 6,
+    "family": "pip",
+    "visual_anchors": [
+      "一个孩子把花杯递给另一个孩子",
+      "杯口开着白花"
+    ],
+    "flip_cue": "一个孩子把花杯递给另一个孩子，杯口开着白花。",
+    "motifs": [
+      "给予"
+    ],
+    "upright_core": "从熟悉的照料里认出珍惜",
+    "reversals": {
+      "blocked": "过去的办法已经不合身",
+      "internalized": "在心里寻找熟悉的安全感",
+      "release": "能带着回忆继续往前了",
+      "excess": "把过去想得过于美好"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "孩子",
+      "小孩",
+      "花杯",
+      "白花",
+      "递",
+      "杯口",
+      "小朋友",
+      "捧花"
+    ],
+    "spoken": "孩子递过去的白花，叫人想起被好好对待的滋味。",
+    "focus_image": "孩子递出的白花",
+    "reflection": "熟悉的东西真有它的好。只是应当分清，让人舍不得的是今日的照料，还是往日的情分。"
+  },
+  "Seven of Cups": {
+    "name_cn": "圣杯七",
+    "element": "Water",
+    "yes_no": "no",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "sevenofcups.jpeg",
+    "rank": 7,
+    "family": "pip",
+    "visual_anchors": [
+      "一个人背对我们",
+      "云里托着七只杯子"
+    ],
+    "flip_cue": "一个人背对我们，云里托着七只杯子。",
+    "motifs": [
+      "云"
+    ],
+    "upright_core": "把想象中的选择逐一看清",
+    "reversals": {
+      "blocked": "选项太多难以下手",
+      "internalized": "私下辨认最想要的那一种生活",
+      "release": "纷杂的愿望渐渐有了次序",
+      "excess": "用更多幻想推迟选择"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "云",
+      "七只",
+      "七个",
+      "杯子",
+      "背对",
+      "背影"
+    ],
+    "spoken": "云托着七只杯子，想得再美，也要试试哪只拿得住。",
+    "focus_image": "云里的七只杯",
+    "reflection": "想象里每个选项都很动人。把其中一个放进普通的星期二，还愿意为它早起吗？"
+  },
+  "Eight of Cups": {
+    "name_cn": "圣杯八",
+    "element": "Water",
+    "yes_no": "maybe",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "eightofcups.jpeg",
+    "rank": 8,
+    "family": "pip",
+    "visual_anchors": [
+      "月亮下",
+      "红衣人拄杖背对八只杯子走远"
+    ],
+    "flip_cue": "月亮下，红衣人拄杖背对八只杯子走远。",
+    "motifs": [
+      "离去"
+    ],
+    "upright_core": "承认已有的东西还不能满足自己",
+    "reversals": {
+      "blocked": "想离开却仍有留恋",
+      "internalized": "心里已经先走了一段",
+      "release": "不再勉强自己继续寻找",
+      "excess": "一遇失望就想离开"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "月亮",
+      "月色",
+      "月光",
+      "红衣",
+      "拄杖",
+      "背对",
+      "背影",
+      "八只"
+    ],
+    "spoken": "红衣人拄着杖往远处走，八只杯子还留在原地。",
+    "focus_image": "红衣人的背影",
+    "reflection": "已经投入的心意是真的，想去别处的心意也可以是真的。离开不需要先贬低过去。"
+  },
+  "Nine of Cups": {
+    "name_cn": "圣杯九",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "nineofcups.jpeg",
+    "rank": 9,
+    "family": "pip",
+    "visual_anchors": [
+      "戴红帽的人抱臂坐着",
+      "背后排着九只杯子"
+    ],
+    "flip_cue": "戴红帽的人抱臂坐着，背后排着九只杯子。",
+    "motifs": [
+      "红帽"
+    ],
+    "upright_core": "承认愿望得到满足的快乐",
+    "reversals": {
+      "blocked": "得到的和想要的还有距离",
+      "internalized": "问自己什么才算满足",
+      "release": "放下给别人展示幸福的需要",
+      "excess": "用一次次满足填补空落"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "红帽",
+      "抱臂",
+      "胸前",
+      "九只",
+      "杯子",
+      "双臂"
+    ],
+    "spoken": "杯子整整齐齐排在背后，坐在前面的人尝到了几分？",
+    "focus_image": "抱臂而坐的人",
+    "reflection": "愿望实现以后，若不发照片、也没人问起，那份满足还能剩下多少？"
+  },
+  "Ten of Cups": {
+    "name_cn": "圣杯十",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "tenofcups.jpeg",
+    "rank": 10,
+    "family": "pip",
+    "visual_anchors": [
+      "彩虹上排着十只杯子",
+      "两个孩子在一旁跳舞"
+    ],
+    "flip_cue": "彩虹上排着十只杯子，两个孩子在一旁跳舞。",
+    "motifs": [
+      "房屋",
+      "彩虹"
+    ],
+    "upright_core": "一起描画想过的日子",
+    "reversals": {
+      "blocked": "彼此对圆满的想法还有差距",
+      "internalized": "心里有一幅自己的家园图景",
+      "release": "可以放下人人都要圆满的想象",
+      "excess": "为维持和气把分歧藏得太深"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "彩虹",
+      "孩子",
+      "跳舞",
+      "十只",
+      "十个"
+    ],
+    "spoken": "彩虹那么高，两个孩子的快乐却就在脚下。",
+    "focus_image": "彩虹下跳舞的孩子",
+    "reflection": "看起来圆满的一幅画里，每个人是否都能说出自己喜欢怎样过一天？"
+  },
+  "Page of Cups": {
+    "name_cn": "圣杯侍从",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "pageofcups.jpeg",
+    "rank": 11,
+    "family": "court",
+    "visual_anchors": [
+      "捧杯的人侧着头",
+      "一条鱼从杯口探出来"
+    ],
+    "flip_cue": "捧杯的人侧着头，一条鱼从杯口探出来。",
+    "motifs": [
+      "鱼"
+    ],
+    "upright_core": "接住意外而细小的心意",
+    "reversals": {
+      "blocked": "试探的话没有得到回应",
+      "internalized": "有些感动想先藏在心里",
+      "release": "敢把羞于说的喜欢说出来",
+      "excess": "把一点示好想得太远"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "鱼",
+      "侧头",
+      "侧着头",
+      "杯口",
+      "杯子"
+    ],
+    "spoken": "杯口探出一条鱼，出乎意料的话也值得听完。",
+    "focus_image": "杯口的鱼",
+    "reflection": "一句意料之外的话可以先接住，不急着把它解释成承诺，也不必马上回绝。"
+  },
+  "Knight of Cups": {
+    "name_cn": "圣杯骑士",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "knightofcups.jpeg",
+    "rank": 12,
+    "family": "court",
+    "visual_anchors": [
+      "骑士伸手举杯",
+      "白马低着头前行"
+    ],
+    "flip_cue": "骑士伸手举杯，白马低着头前行。",
+    "motifs": [
+      "白马"
+    ],
+    "upright_core": "让那份心意有个去处",
+    "reversals": {
+      "blocked": "邀请还没找到合适的时机",
+      "internalized": "在心里排练一次表白",
+      "release": "不再追逐理想中的回应",
+      "excess": "动听的承诺走在行动前面"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "白马",
+      "低头",
+      "举杯",
+      "杯子",
+      "伸手"
+    ],
+    "spoken": "白马低着头走，手里的杯子才端得稳。",
+    "focus_image": "白马低着的头",
+    "reflection": "动听的许诺若要落地，还需要时间与去处。看看能不能约定下次见面的具体一刻。"
+  },
+  "Queen of Cups": {
+    "name_cn": "圣杯王后",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "queenofcups.jpeg",
+    "rank": 13,
+    "family": "court",
+    "visual_anchors": [
+      "王后坐在水边",
+      "低头望着手中带盖的杯子"
+    ],
+    "flip_cue": "王后坐在水边，低头望着手中带盖的杯子。",
+    "motifs": [
+      "水面"
+    ],
+    "upright_core": "细听一份没有明说的感受",
+    "reversals": {
+      "blocked": "别人的情绪挤满了心",
+      "internalized": "把倾听留给自己的感受",
+      "release": "不再代人承担所有感受",
+      "excess": "太容易替别人承担感受"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "水边",
+      "岸边",
+      "低头",
+      "杯",
+      "盖"
+    ],
+    "spoken": "她看着带盖的杯子，里面盛的是什么，得靠近了才知道。",
+    "focus_image": "手中带盖的杯子",
+    "reflection": "体谅别人之前，也给自己的感受一个名字。想念、委屈和担忧，要的回应各不相同。"
+  },
+  "King of Cups": {
+    "name_cn": "圣杯国王",
+    "element": "Water",
+    "yes_no": "yes",
+    "suit": "Cups",
+    "arcana": "Minor",
+    "img": "kingofcups.jpeg",
+    "rank": 14,
+    "family": "court",
+    "visual_anchors": [
+      "国王坐在波浪间的石座上",
+      "两手分持杯与杖"
+    ],
+    "flip_cue": "国王坐在波浪间的石座上，两手分持杯与杖。",
+    "motifs": [
+      "海浪"
+    ],
+    "upright_core": "情绪起伏时仍能稳稳听人说话",
+    "reversals": {
+      "blocked": "还难把感受说清",
+      "internalized": "平静之下有自己的波澜",
+      "release": "允许一直压着的感受浮上来",
+      "excess": "太习惯把一切藏在平静背后"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "波浪",
+      "海浪",
+      "浪",
+      "石座",
+      "杯",
+      "杖"
+    ],
+    "spoken": "水在石座四周起伏，手里的杯子倒还端得平。",
+    "focus_image": "浪里的石座",
+    "reflection": "能把话说得平静，和心里没有波澜，是两件事。容得下感受，才谈得上怎样回应。"
+  },
+  "Ace of Pentacles": {
+    "name_cn": "星币王牌",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "aceofpentacles.jpeg",
+    "rank": 1,
+    "family": "pip",
+    "visual_anchors": [
+      "云中伸出手托着星币",
+      "花园尽头有一道拱门"
+    ],
+    "flip_cue": "云中伸出手托着星币，花园尽头有一道拱门。",
+    "motifs": [
+      "远山"
+    ],
+    "upright_core": "给看得见的机会一个起点",
+    "reversals": {
+      "blocked": "资源还差一块",
+      "internalized": "先确认自己愿意投入什么",
+      "release": "放下非要立刻有回报的压力",
+      "excess": "只看眼前的好处"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "云",
+      "手掌",
+      "托",
+      "花园",
+      "拱门"
+    ],
+    "spoken": "花园尽头有道拱门，掌心这枚星币能带你走到哪里？",
+    "focus_image": "花园尽头的拱门",
+    "reflection": "一点真实可用的资源比一大段远景更容易衡量。先看它能换来哪一个具体的开始。"
+  },
+  "Two of Pentacles": {
+    "name_cn": "星币二",
+    "element": "Earth",
+    "yes_no": "maybe",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "twoofpentacles.jpeg",
+    "rank": 2,
+    "family": "pip",
+    "visual_anchors": [
+      "两枚星币被绿色的横八字连起",
+      "远处有船"
+    ],
+    "flip_cue": "两枚星币被绿色的横八字连起，远处有船。",
+    "motifs": [
+      "无限符号",
+      "远船"
+    ],
+    "upright_core": "在变动中调配时间与钱",
+    "reversals": {
+      "blocked": "两件事已经难以兼顾",
+      "internalized": "心里在重排轻重",
+      "release": "放下一件事就能腾出双手",
+      "excess": "同时应承了太多事情"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "八字",
+      "绿色",
+      "船",
+      "连起",
+      "两枚",
+      "绳",
+      "环"
+    ],
+    "spoken": "绿色的横八字兜住两枚星币，一边动，另一边也跟着动。",
+    "focus_image": "绿色的横八字",
+    "reflection": "两件事轮流照看，和同一刻都要顾好，耗掉的力气很不同。哪一处可以错开一点？"
+  },
+  "Three of Pentacles": {
+    "name_cn": "星币三",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "threeofpentacles.jpeg",
+    "rank": 3,
+    "family": "pip",
+    "visual_anchors": [
+      "拱顶下",
+      "一人站在凳上面向另两个人"
+    ],
+    "flip_cue": "拱顶下，一人站在凳上面向另两个人。",
+    "motifs": [
+      "图纸"
+    ],
+    "upright_core": "把手艺和别人的意见放在一起",
+    "reversals": {
+      "blocked": "分工还有空隙",
+      "internalized": "想先独自磨好手艺",
+      "release": "可以放下单打独斗的习惯",
+      "excess": "太在意每一个人的意见"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "拱",
+      "凳",
+      "三个人",
+      "三人",
+      "另两",
+      "两人",
+      "工匠"
+    ],
+    "spoken": "凳上那人朝着另两个人，手艺终于有了听众。",
+    "focus_image": "拱顶下的凳子",
+    "reflection": "手艺要遇见使用它的人。一个能指出哪里不合用的具体意见，比一句笼统的称赞更值钱。"
+  },
+  "Four of Pentacles": {
+    "name_cn": "星币四",
+    "element": "Earth",
+    "yes_no": "no",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "fourofpentacles.jpeg",
+    "rank": 4,
+    "family": "pip",
+    "visual_anchors": [
+      "坐着的人把星币抱在胸前",
+      "双脚各踩一枚"
+    ],
+    "flip_cue": "坐着的人把星币抱在胸前，双脚各踩一枚。",
+    "motifs": [
+      "城镇"
+    ],
+    "upright_core": "守住暂时不能动用的资源",
+    "reversals": {
+      "blocked": "资源卡在手里难以周转",
+      "internalized": "心里需要一份稳妥",
+      "release": "紧握的手可以松一点了",
+      "excess": "为了守成拒绝所有交换"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "胸",
+      "踩",
+      "双脚",
+      "抱",
+      "脚下"
+    ],
+    "spoken": "两脚踩着星币，双臂还抱着一枚，腾不出手来也难挪步。",
+    "focus_image": "脚下踩着的星币",
+    "reflection": "眼下最舍不得放手的，也许真能护住你。只要再看一眼，为了守住它还得放弃什么。"
+  },
+  "Five of Pentacles": {
+    "name_cn": "星币五",
+    "element": "Earth",
+    "yes_no": "no",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "fiveofpentacles.jpeg",
+    "rank": 5,
+    "family": "pip",
+    "visual_anchors": [
+      "两个人走在雪里",
+      "窗上亮着五枚星币"
+    ],
+    "flip_cue": "两个人走在雪里，窗上亮着五枚星币。",
+    "motifs": [
+      "彩窗"
+    ],
+    "upright_core": "难处值得被人看见",
+    "reversals": {
+      "blocked": "开口求助还有些难",
+      "internalized": "心里担忧被排除在外",
+      "release": "愿意求援让困境有了出口",
+      "excess": "把暂时的短缺当成永远不够"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "雪",
+      "窗",
+      "两人",
+      "两个人",
+      "窗光"
+    ],
+    "spoken": "雪地里的两个人离亮窗那么近，隔着的却还有一堵墙。",
+    "focus_image": "雪里的亮窗",
+    "reflection": "离一份帮助很近，不等于开口就容易。可以先说一件小难处，看看它会被怎样对待。"
+  },
+  "Six of Pentacles": {
+    "name_cn": "星币六",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "sixofpentacles.jpeg",
+    "rank": 6,
+    "family": "pip",
+    "visual_anchors": [
+      "站着的人一手提天平",
+      "一手向跪着的人分发钱币"
+    ],
+    "flip_cue": "站着的人一手提天平，一手向跪着的人分发钱币。",
+    "motifs": [
+      "天平",
+      "给予",
+      "钱币"
+    ],
+    "upright_core": "把给予和接受放在一起衡量",
+    "reversals": {
+      "blocked": "看似公平的交换，谁出力、谁有决定权还没说清",
+      "internalized": "掂量自己是否为了人情接受了不对等的交换",
+      "release": "松开人情债，重新谈一笔公平的交换",
+      "excess": "付出与所得不相称，给得太多也会失去拒绝的余地"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "天平",
+      "秤",
+      "跪",
+      "钱币",
+      "分发",
+      "施舍",
+      "分币"
+    ],
+    "spoken": "天平握在分钱的人手里，谁说了算也就清楚了。",
+    "focus_image": "分钱人手中的天平",
+    "reflection": "有人付出时间，有人握着分配的权力。两头谈不拢时，问清谁能决定条件何时兑现。"
+  },
+  "Seven of Pentacles": {
+    "name_cn": "星币七",
+    "element": "Earth",
+    "yes_no": "maybe",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "sevenofpentacles.jpeg",
+    "rank": 7,
+    "family": "pip",
+    "visual_anchors": [
+      "人俯身倚着工具",
+      "目光落在藤叶间的星币上"
+    ],
+    "flip_cue": "人俯身倚着工具，目光落在藤叶间的星币上。",
+    "motifs": [
+      "藤叶"
+    ],
+    "upright_core": "停下看看投入换来了什么",
+    "reversals": {
+      "blocked": "收成还需要时间",
+      "internalized": "重新衡量等待是否值得",
+      "release": "允许自己停下不合算的投入",
+      "excess": "频频检查反而搅乱生长"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "倚",
+      "工具",
+      "锄",
+      "藤",
+      "叶",
+      "俯身",
+      "倚着",
+      "靠着"
+    ],
+    "spoken": "工具倚在手边，等收成的人也有权问一句，还要等多久？",
+    "focus_image": "停在藤叶旁的工具",
+    "reflection": "继续等的理由最好是会有新消息。若明天只会比今天多一天工夫，等待本身给不了答案。"
+  },
+  "Eight of Pentacles": {
+    "name_cn": "星币八",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "eightofpentacles.jpeg",
+    "rank": 8,
+    "family": "pip",
+    "visual_anchors": [
+      "工匠低头敲打星币",
+      "一旁竖排着六枚"
+    ],
+    "flip_cue": "工匠低头敲打星币，一旁竖排着六枚。",
+    "motifs": [
+      "工具"
+    ],
+    "upright_core": "靠反复练习磨出本领",
+    "reversals": {
+      "blocked": "熟悉的做法遇到了瓶颈",
+      "internalized": "私下练习一门新手艺",
+      "release": "从机械重复中腾出一点空隙",
+      "excess": "在细节里越磨越累"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "工匠",
+      "锤",
+      "敲",
+      "凿",
+      "六枚",
+      "排列",
+      "竖排"
+    ],
+    "spoken": "一旁已经排了六枚，工匠的眼睛还在手里这一枚上。",
+    "focus_image": "敲打星币的工匠",
+    "reflection": "反复做一件事积下的本领，往往最容易被自己看轻。换个场合，还有哪一手同样管用？"
+  },
+  "Nine of Pentacles": {
+    "name_cn": "星币九",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "nineofpentacles.jpeg",
+    "rank": 9,
+    "family": "pip",
+    "visual_anchors": [
+      "黄袍人立在葡萄园里",
+      "戴手套的手上停着鸟"
+    ],
+    "flip_cue": "黄袍人立在葡萄园里，戴手套的手上停着鸟。",
+    "motifs": [
+      "葡萄"
+    ],
+    "upright_core": "享用亲手挣来的从容",
+    "reversals": {
+      "blocked": "独立还需要一些支撑",
+      "internalized": "想保有不被打扰的空间",
+      "release": "可以接受别人的善意",
+      "excess": "太想独立以至不敢开口"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "黄袍",
+      "葡萄",
+      "手套",
+      "鸟"
+    ],
+    "spoken": "戴着手套的手托着鸟，靠得再近也留了一层保护。",
+    "focus_image": "手套上的鸟",
+    "reflection": "能独自做好一件事，是一种底气。若有人愿意分担，也不必为了证明这份本事而回绝。"
+  },
+  "Ten of Pentacles": {
+    "name_cn": "星币十",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "tenofpentacles.jpeg",
+    "rank": 10,
+    "family": "pip",
+    "visual_anchors": [
+      "拱门下坐着老人",
+      "身边有两只白狗"
+    ],
+    "flip_cue": "拱门下坐着老人，身边有两只白狗。",
+    "motifs": [
+      "白狗"
+    ],
+    "upright_core": "思量长久的安排会留给谁",
+    "reversals": {
+      "blocked": "家里的资源安排还不稳",
+      "internalized": "重新想想自己要继承什么",
+      "release": "不必照搬家里的老路",
+      "excess": "太看重代代相传的体面"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "拱门",
+      "老人",
+      "白狗",
+      "两只"
+    ],
+    "spoken": "拱门旁的老人和两只白狗，把日子过成了长长的光景。",
+    "focus_image": "拱门旁的老人",
+    "reflection": "有些好处需要多年才能看清。把得到的支持和随之而来的责任一起算进去，才算公平。"
+  },
+  "Page of Pentacles": {
+    "name_cn": "星币侍从",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "pageofpentacles.jpeg",
+    "rank": 11,
+    "family": "court",
+    "visual_anchors": [
+      "红帽人把一枚星币举到眼前",
+      "脚下是草地"
+    ],
+    "flip_cue": "红帽人把一枚星币举到眼前，脚下是草地。",
+    "motifs": [
+      "红帽",
+      "草地"
+    ],
+    "upright_core": "用一次小练习接近机会",
+    "reversals": {
+      "blocked": "计划还没落到第一步",
+      "internalized": "想默默学会一件事",
+      "release": "允许初学时的笨拙",
+      "excess": "准备太久迟迟不动手"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "红帽",
+      "举",
+      "眼前",
+      "草地"
+    ],
+    "spoken": "星币举到眼前，先看清手里这一点分量。",
+    "focus_image": "举到眼前的星币",
+    "reflection": "新手可以先问一个很小的问题，试一次，再带着真切的难处回头来学。"
+  },
+  "Knight of Pentacles": {
+    "name_cn": "星币骑士",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "knightofpentacles.jpeg",
+    "rank": 12,
+    "family": "court",
+    "visual_anchors": [
+      "骑士托着星币",
+      "深色的马四蹄立在地面"
+    ],
+    "flip_cue": "骑士托着星币，深色的马四蹄立在地面。",
+    "motifs": [
+      "田地"
+    ],
+    "upright_core": "把承诺落到每天的进度",
+    "reversals": {
+      "blocked": "原来的步调有些停滞",
+      "internalized": "心里反复核对责任",
+      "release": "可以给固定的日程留点空白",
+      "excess": "按部就班到了不肯变通"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "马",
+      "托",
+      "四蹄",
+      "蹄",
+      "地面",
+      "深色",
+      "掌心"
+    ],
+    "spoken": "马的四蹄都落在地上，托住眼前这一枚也需要力气。",
+    "focus_image": "四蹄落地的马",
+    "reflection": "靠重复撑住日常，很有分量。若连休息也挤不进去，再稳的安排都难长久。"
+  },
+  "Queen of Pentacles": {
+    "name_cn": "星币王后",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "queenofpentacles.jpeg",
+    "rank": 13,
+    "family": "court",
+    "visual_anchors": [
+      "王后低头捧着膝上的星币",
+      "脚边有只兔子"
+    ],
+    "flip_cue": "王后低头捧着膝上的星币，脚边有只兔子。",
+    "motifs": [
+      "花枝"
+    ],
+    "upright_core": "用日常的照料表达关心",
+    "reversals": {
+      "blocked": "手边的资源还顾不到所有人",
+      "internalized": "先安顿自己的起居",
+      "release": "把照料分出去一部分",
+      "excess": "把别人的日子全揽在手里"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "低头",
+      "捧",
+      "膝",
+      "兔",
+      "脚边"
+    ],
+    "spoken": "低头捧着星币的她，肯不肯也这样照料自己的心事？",
+    "focus_image": "膝上的星币",
+    "reflection": "把别人的喜好照顾周全，有时比说一句自己的需要容易。两件事都值得有地方安放。"
+  },
+  "King of Pentacles": {
+    "name_cn": "星币国王",
+    "element": "Earth",
+    "yes_no": "yes",
+    "suit": "Pentacles",
+    "arcana": "Minor",
+    "img": "kingofpentacles.jpeg",
+    "rank": 14,
+    "family": "court",
+    "visual_anchors": [
+      "国王坐在刻有牛头的座椅上",
+      "身边垂着葡萄"
+    ],
+    "flip_cue": "国王坐在刻有牛头的座椅上，身边垂着葡萄。",
+    "motifs": [
+      "葡萄",
+      "牛头"
+    ],
+    "upright_core": "让积累成为可靠的支持",
+    "reversals": {
+      "blocked": "稳固的基础尚需时间",
+      "internalized": "重新定义心里的富足",
+      "release": "不再只用拥有的多少衡量自己",
+      "excess": "为了稳固而抓紧所有决定权"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "牛头",
+      "牛角",
+      "葡萄",
+      "座椅",
+      "椅背"
+    ],
+    "spoken": "座椅旁的葡萄沉甸甸的，丰收之后还有照管的功夫。",
+    "focus_image": "垂下的葡萄",
+    "reflection": "资源握在谁手里，和最后由谁照管，是两种不同的责任。把这两处说清，承诺才有根。"
+  },
+  "Ace of Swords": {
+    "name_cn": "宝剑王牌",
+    "element": "Air",
+    "yes_no": "yes",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "aceofswords.jpeg",
+    "rank": 1,
+    "family": "pip",
+    "visual_anchors": [
+      "云中的手把剑举起",
+      "剑尖穿过王冠"
+    ],
+    "flip_cue": "云中的手把剑举起，剑尖穿过王冠。",
+    "motifs": [
+      "王冠"
+    ],
+    "upright_core": "把模糊的事情说个明白",
+    "reversals": {
+      "blocked": "关键的一句话还没说清",
+      "internalized": "先在心里理出头绪",
+      "release": "松开非得争个明白的念头",
+      "excess": "把话说得太锋利"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "云",
+      "举",
+      "剑尖",
+      "王冠",
+      "冠冕"
+    ],
+    "spoken": "剑尖穿过王冠，锋利的话也要担得起分量。",
+    "focus_image": "剑尖的王冠",
+    "reflection": "从一大段解释里挑出一句最能核实的话。若这一句站不住，其余的也值得重新听听。"
+  },
+  "Two of Swords": {
+    "name_cn": "宝剑二",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "twoofswords.jpeg",
+    "rank": 2,
+    "family": "pip",
+    "visual_anchors": [
+      "蒙眼的人双手交叉举剑",
+      "海上悬着新月"
+    ],
+    "flip_cue": "蒙眼的人双手交叉举剑，海上悬着新月。",
+    "motifs": [
+      "蒙眼",
+      "新月",
+      "海水"
+    ],
+    "upright_core": "暂缓判断，分清两边的要求",
+    "reversals": {
+      "blocked": "还缺作决定的消息",
+      "internalized": "想安静听听自己的偏向",
+      "release": "僵持开始松动，可以重新商量",
+      "excess": "想得太久让决定更难"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "蒙",
+      "眼罩",
+      "眼布",
+      "眼睛",
+      "交叉",
+      "交叠",
+      "双剑",
+      "两把剑",
+      "两柄剑",
+      "新月",
+      "海",
+      "月牙",
+      "布条",
+      "缚眼"
+    ],
+    "spoken": "就这么交叉举着两把剑，维持平衡也很费手劲。",
+    "focus_image": "蒙眼的布",
+    "reflection": "看似两边各有道理，其实也许缺的是一条消息。拿到什么答案，才舍得放下一边？"
+  },
+  "Three of Swords": {
+    "name_cn": "宝剑三",
+    "element": "Air",
+    "yes_no": "no",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "threeofswords.jpeg",
+    "rank": 3,
+    "family": "pip",
+    "visual_anchors": [
+      "雨线之中",
+      "三把剑穿过一颗红心"
+    ],
+    "flip_cue": "雨线之中，三把剑穿过一颗红心。",
+    "motifs": [
+      "雨"
+    ],
+    "upright_core": "承认一句实话带来的难过",
+    "reversals": {
+      "blocked": "伤心的话还说不出口",
+      "internalized": "私下消化失望",
+      "release": "刺耳的话渐渐远去，留出修补的余地",
+      "excess": "反复咀嚼那句伤人的话"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "雨",
+      "红心",
+      "心口",
+      "三把",
+      "三柄",
+      "穿",
+      "刺"
+    ],
+    "spoken": "雨丝落在那颗红心上，疼的地方不必急着讲道理。",
+    "focus_image": "雨里的红心",
+    "reflection": "一句话可能确实伤人。先承认这一点，再去核对那句话是否也真如自己听到的那样。"
+  },
+  "Four of Swords": {
+    "name_cn": "宝剑四",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "fourofswords.jpeg",
+    "rank": 4,
+    "family": "pip",
+    "visual_anchors": [
+      "彩窗下的人像双手合起",
+      "墙上悬着三把剑"
+    ],
+    "flip_cue": "彩窗下的人像双手合起，墙上悬着三把剑。",
+    "motifs": [
+      "彩窗"
+    ],
+    "upright_core": "暂停一下给头脑留出空白",
+    "reversals": {
+      "blocked": "还找不到安心休息的空当",
+      "internalized": "需要独处整理思绪",
+      "release": "休整之后可以慢慢回来",
+      "excess": "停得太久错过了对话"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "彩窗",
+      "合掌",
+      "双手",
+      "合十",
+      "墙",
+      "人像"
+    ],
+    "spoken": "墙上的剑还悬着，合起的双手却可以歇一歇。",
+    "focus_image": "彩窗下合起的手",
+    "reflection": "停一停可以让人重新听见自己的判断。定好什么时候再谈，就不必把休息误当成放弃。"
+  },
+  "Five of Swords": {
+    "name_cn": "宝剑五",
+    "element": "Air",
+    "yes_no": "no",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "fiveofswords.jpeg",
+    "rank": 5,
+    "family": "pip",
+    "visual_anchors": [
+      "两人背身走远",
+      "地上还留着两把剑"
+    ],
+    "flip_cue": "两人背身走远，地上还留着两把剑。",
+    "motifs": [
+      "离去"
+    ],
+    "upright_core": "看清争赢以后还剩下什么",
+    "reversals": {
+      "blocked": "争执还没有真正停下来",
+      "internalized": "在心里重演那场争论",
+      "release": "可以退出一场消耗人的争执",
+      "excess": "连小分歧也想分出胜负"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "背身",
+      "背影",
+      "走远",
+      "两把",
+      "地上"
+    ],
+    "spoken": "地上还留着两把剑，走远的两个人也算在输赢里。",
+    "focus_image": "地上留下的两把剑",
+    "reflection": "一场争论里拿到最后一句话，和日后还能坐下来谈下一件事，有时要付不同的代价。"
+  },
+  "Six of Swords": {
+    "name_cn": "宝剑六",
+    "element": "Air",
+    "yes_no": "yes",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "sixofswords.jpeg",
+    "rank": 6,
+    "family": "pip",
+    "visual_anchors": [
+      "撑船的人站在船尾",
+      "乘客前方立着六把剑"
+    ],
+    "flip_cue": "撑船的人站在船尾，乘客前方立着六把剑。",
+    "motifs": [
+      "离去",
+      "船"
+    ],
+    "upright_core": "带着未解的问题渡到另一边",
+    "reversals": {
+      "blocked": "过渡还需要一点支撑",
+      "internalized": "心里先和旧处境拉开距离",
+      "release": "可以放下旅途中多余的行李",
+      "excess": "一直赶路却没来得及告别"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "船",
+      "乘客",
+      "六把",
+      "六柄"
+    ],
+    "spoken": "船头还立着六把剑，换一片水面也会带上旧事。",
+    "focus_image": "船上的六把剑",
+    "reflection": "换个地方能减轻一些麻烦，也会有些问题跟着走。出发前认出后者，路上会踏实些。"
+  },
+  "Seven of Swords": {
+    "name_cn": "宝剑七",
+    "element": "Air",
+    "yes_no": "no",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "sevenofswords.jpeg",
+    "rank": 7,
+    "family": "pip",
+    "visual_anchors": [
+      "一人抱走五把剑",
+      "回头望着留下的两把"
+    ],
+    "flip_cue": "一人抱走五把剑，回头望着留下的两把。",
+    "motifs": [
+      "帐篷"
+    ],
+    "upright_core": "给策略留余地，也辨清哪些话没说",
+    "reversals": {
+      "blocked": "绕开的事情还在等回应",
+      "internalized": "先想清楚哪些话想保留",
+      "release": "可以把绕开的事摊开谈了",
+      "excess": "处处提防让坦诚变难"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "抱",
+      "五把",
+      "五柄",
+      "回头",
+      "回望",
+      "两把",
+      "两柄",
+      "回身"
+    ],
+    "spoken": "他抱着五把剑还要回头看，没带走的两把也有分量。",
+    "focus_image": "抱走五把剑时的回头",
+    "reflection": "试探看似少冒一点险，得到的回答却也绕了一道。牌不能拿来指认谁有隐瞒。"
+  },
+  "Eight of Swords": {
+    "name_cn": "宝剑八",
+    "element": "Air",
+    "yes_no": "no",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "eightofswords.jpeg",
+    "rank": 8,
+    "family": "pip",
+    "visual_anchors": [
+      "蒙眼的人身上缠着布带",
+      "脚边有水洼"
+    ],
+    "flip_cue": "蒙眼的人身上缠着布带，脚边有水洼。",
+    "motifs": [
+      "蒙眼",
+      "布带"
+    ],
+    "upright_core": "分辨真实限制和心里的顾虑",
+    "reversals": {
+      "blocked": "还没看清可走的空隙",
+      "internalized": "留意心里那句我不能",
+      "release": "束缚松动，开始看见脱困的出口",
+      "excess": "还没尝试就把每条路都封住"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "蒙",
+      "缚",
+      "绑",
+      "布",
+      "带子",
+      "水洼",
+      "水渍",
+      "脚边",
+      "缠"
+    ],
+    "spoken": "脚边那点水洼叫人看见，布带之外仍有落脚的地方。",
+    "focus_image": "脚边的水洼",
+    "reflection": "每一条限制都有来处。哪一条是有人明说的，哪一条只是还没试过另一个办法？"
+  },
+  "Nine of Swords": {
+    "name_cn": "宝剑九",
+    "element": "Air",
+    "yes_no": "no",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "nineofswords.jpeg",
+    "rank": 9,
+    "family": "pip",
+    "visual_anchors": [
+      "床上的人坐起掩面",
+      "身后横着九把剑"
+    ],
+    "flip_cue": "床上的人坐起掩面，身后横着九把剑。",
+    "motifs": [
+      "花被"
+    ],
+    "upright_core": "把夜里的担忧带到白天核对",
+    "reversals": {
+      "blocked": "忧虑一时还难安放",
+      "internalized": "有些夜里的担心没有告诉别人",
+      "release": "忧虑有了可以倾诉的出口",
+      "excess": "反复推想最坏的情形"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "床",
+      "坐起",
+      "掩面",
+      "捂脸",
+      "捂住",
+      "双手",
+      "九把",
+      "九柄",
+      "横",
+      "遮脸"
+    ],
+    "spoken": "身后九把剑排得齐整，再看一遍也不会多出一条证据。",
+    "focus_image": "床后横着的九把剑",
+    "reflection": "同一个担忧在心里经过许多遍，仍只是一条待核实的线索。出现得频繁不会使它更真。"
+  },
+  "Ten of Swords": {
+    "name_cn": "宝剑十",
+    "element": "Air",
+    "yes_no": "no",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "tenofswords.jpeg",
+    "rank": 10,
+    "family": "pip",
+    "visual_anchors": [
+      "十把剑竖在倒地的人背上",
+      "远处露出一线金黄"
+    ],
+    "flip_cue": "十把剑竖在倒地的人背上，远处露出一线金黄。",
+    "motifs": [
+      "水面"
+    ],
+    "upright_core": "承认一种做法已经到了尽头",
+    "reversals": {
+      "blocked": "收尾仍有牵绊",
+      "internalized": "心里需要时间接受结束",
+      "release": "最吃力的阶段有望慢慢过去",
+      "excess": "把一次失利当成所有事情的终点"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "十把",
+      "十柄",
+      "倒地",
+      "背上",
+      "金黄",
+      "金光",
+      "一线"
+    ],
+    "spoken": "远处的一线金黄很细，仍和近处的暗色分得开。",
+    "focus_image": "远处的一线金黄",
+    "reflection": "一种办法用到了尽头，不代表所有的路都没了。能承认这条走不通，才腾得出脚步。"
+  },
+  "Page of Swords": {
+    "name_cn": "宝剑侍从",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "pageofswords.jpeg",
+    "rank": 11,
+    "family": "court",
+    "visual_anchors": [
+      "持剑的人回过头",
+      "发丝被风吹向一旁"
+    ],
+    "flip_cue": "持剑的人回过头，发丝被风吹向一旁。",
+    "motifs": [
+      "白云"
+    ],
+    "upright_core": "带着好奇核实消息",
+    "reversals": {
+      "blocked": "想问的话暂时没得到答案",
+      "internalized": "在心里整理要问的事",
+      "release": "可以放下时时戒备的姿势",
+      "excess": "对每个字都过分警觉"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "回头",
+      "回过头",
+      "风",
+      "发丝",
+      "头发"
+    ],
+    "spoken": "风吹动发丝，人也转过头去，先听清动静从哪儿来。",
+    "focus_image": "风里的头发",
+    "reflection": "消息来得快，出处比语气更重要。不妨把亲耳听到的，和后来转述的部分分开。"
+  },
+  "Knight of Swords": {
+    "name_cn": "宝剑骑士",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "knightofswords.jpeg",
+    "rank": 12,
+    "family": "court",
+    "visual_anchors": [
+      "白马向前疾驰",
+      "骑士的红披风向后扬起"
+    ],
+    "flip_cue": "白马向前疾驰，骑士的红披风向后扬起。",
+    "motifs": [
+      "白马",
+      "红披风"
+    ],
+    "upright_core": "果断地把重点说出来",
+    "reversals": {
+      "blocked": "脚步比消息走得快",
+      "internalized": "在心里排练一场争辩",
+      "release": "放慢追问的脚步",
+      "excess": "话赶在倾听之前冲了出去"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "白马",
+      "披风",
+      "疾驰",
+      "扬起"
+    ],
+    "spoken": "白马向前冲，红披风往后飞，快起来容易错过身边的声音。",
+    "focus_image": "扬起的红披风",
+    "reflection": "最快想到的一句反驳，也许正好挡住了接下来那句重要的补充。"
+  },
+  "Queen of Swords": {
+    "name_cn": "宝剑王后",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "queenofswords.jpeg",
+    "rank": 13,
+    "family": "court",
+    "visual_anchors": [
+      "王后端坐着",
+      "右手竖剑",
+      "左手抬起掌心向上伸出"
+    ],
+    "flip_cue": "王后端坐着，右手竖剑，左手抬起掌心向上伸出。",
+    "motifs": [
+      "白云"
+    ],
+    "upright_core": "坦白说明自己能接受的界限",
+    "reversals": {
+      "blocked": "有些界限还难说出口",
+      "internalized": "先辨清自己愿意答应什么",
+      "release": "给严厉的判断留一点温度",
+      "excess": "过早下结论挡住了解释"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "剑",
+      "左手",
+      "右手",
+      "手掌",
+      "掌心",
+      "端坐",
+      "伸手"
+    ],
+    "spoken": "剑可以一直竖着，掌心照样摊开听人把话讲完。",
+    "focus_image": "竖起的剑与摊开的掌心",
+    "reflection": "听懂一项要求和答应它是两件事。可以先复述自己听见的部分，把决定留到条件说全以后。"
+  },
+  "King of Swords": {
+    "name_cn": "宝剑国王",
+    "element": "Air",
+    "yes_no": "maybe",
+    "suit": "Swords",
+    "arcana": "Minor",
+    "img": "kingofswords.jpeg",
+    "rank": 14,
+    "family": "court",
+    "visual_anchors": [
+      "国王正面端坐",
+      "手中长剑微微倾斜"
+    ],
+    "flip_cue": "国王正面端坐，手中长剑微微倾斜。",
+    "motifs": [
+      "王冠"
+    ],
+    "upright_core": "让可核实的事实参与判断",
+    "reversals": {
+      "blocked": "裁断之前还缺证据",
+      "internalized": "重新审视自己奉行的原则",
+      "release": "允许原则有例外",
+      "excess": "拿道理压过了人的感受"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "长剑",
+      "手中",
+      "剑身",
+      "剑锋",
+      "斜",
+      "正面",
+      "端坐",
+      "坐直"
+    ],
+    "spoken": "人坐得端正，长剑却微微倾斜，判断也要留些角度。",
+    "focus_image": "微斜的长剑",
+    "reflection": "判断若有明白的尺度，就不必靠猜谁声音大。遇到相反的证据时，也要容许自己改口。"
+  },
+  "Ace of Wands": {
+    "name_cn": "权杖王牌",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "aceofwands.jpeg",
+    "rank": 1,
+    "family": "pip",
+    "visual_anchors": [
+      "手从云里伸出来",
+      "握着一根抽芽的木杖"
+    ],
+    "flip_cue": "手从云里伸出来，握着一根抽芽的木杖。",
+    "motifs": [
+      "嫩叶"
+    ],
+    "upright_core": "趁兴致还在试着动手",
+    "reversals": {
+      "blocked": "兴致还没找到出口",
+      "internalized": "悄悄养着一点新念头",
+      "release": "放下马上做成的压力",
+      "excess": "一时兴起铺开太多事情"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "云",
+      "发芽",
+      "抽芽",
+      "嫩芽",
+      "芽",
+      "新叶",
+      "木杖",
+      "伸出"
+    ],
+    "spoken": "木杖刚冒新芽，最初那点兴致也得有地方扎根。",
+    "focus_image": "抽芽的木杖",
+    "reflection": "好奇心足以让人动手，却未必能替别人回答是否需要。接下来的证据要去画面之外找。"
+  },
+  "Two of Wands": {
+    "name_cn": "权杖二",
+    "element": "Fire",
+    "yes_no": "maybe",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "twoofwands.jpeg",
+    "rank": 2,
+    "family": "pip",
+    "visual_anchors": [
+      "红袍人立在城墙上",
+      "手里托着小小的地球仪"
+    ],
+    "flip_cue": "红袍人立在城墙上，手里托着小小的地球仪。",
+    "motifs": [
+      "城墙"
+    ],
+    "upright_core": "在动身之前看远一点",
+    "reversals": {
+      "blocked": "远处的条件还不清楚",
+      "internalized": "先问自己想把日子过在哪里",
+      "release": "可以走出反复权衡的圈子",
+      "excess": "总想预先安排每一步"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "红袍",
+      "城墙",
+      "地球",
+      "球",
+      "掌心",
+      "手里"
+    ],
+    "spoken": "城墙上的人托着小小的地球仪，远方在掌心里显得很近。",
+    "focus_image": "掌心里的地球仪",
+    "reflection": "想好要去的远方，也要看清出发那天的安排。第一步合不合脚，只有试过才知道。"
+  },
+  "Three of Wands": {
+    "name_cn": "权杖三",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "threeofwands.jpeg",
+    "rank": 3,
+    "family": "pip",
+    "visual_anchors": [
+      "披风人背对我们扶着木杖",
+      "远处水面有船"
+    ],
+    "flip_cue": "披风人背对我们扶着木杖，远处水面有船。",
+    "motifs": [
+      "远船",
+      "披风"
+    ],
+    "upright_core": "看看迈出第一步后的回音",
+    "reversals": {
+      "blocked": "远方的消息还在路上",
+      "internalized": "在心里拓宽原来的打算",
+      "release": "放下对某一种结果的等待",
+      "excess": "目光放得太远漏了脚下"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "披风",
+      "背对",
+      "扶",
+      "船",
+      "水面"
+    ],
+    "spoken": "手还扶着木杖，眼光已经跟着船去了远处。",
+    "focus_image": "水面的船",
+    "reflection": "远处的消息还没到。等候时可以先说好，收到怎样的回应才值得再往前走。"
+  },
+  "Four of Wands": {
+    "name_cn": "权杖四",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "fourofwands.jpeg",
+    "rank": 4,
+    "family": "pip",
+    "visual_anchors": [
+      "四根木杖挂起花叶",
+      "两人举着花束"
+    ],
+    "flip_cue": "四根木杖挂起花叶，两人举着花束。",
+    "motifs": [
+      "花束",
+      "木杖"
+    ],
+    "upright_core": "一起庆祝一个小小的落脚点",
+    "reversals": {
+      "blocked": "安顿下来还差一点条件",
+      "internalized": "想要一个属于自己的角落",
+      "release": "可以松开对仪式的要求",
+      "excess": "过分追求表面的热闹"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "花",
+      "叶",
+      "四根",
+      "木杖"
+    ],
+    "spoken": "两人举起花束，走到这里也有值得庆祝的事。",
+    "focus_image": "高举的花束",
+    "reflection": "一个值得庆祝的时刻也可以只属于自己，用不着等所有人都满意才肯歇脚。"
+  },
+  "Five of Wands": {
+    "name_cn": "权杖五",
+    "element": "Fire",
+    "yes_no": "no",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "fiveofwands.jpeg",
+    "rank": 5,
+    "family": "pip",
+    "visual_anchors": [
+      "五个人各举一根木杖",
+      "杖身交错在半空"
+    ],
+    "flip_cue": "五个人各举一根木杖，杖身交错在半空。",
+    "motifs": [
+      "交叉木杖"
+    ],
+    "upright_core": "让不同的意见都有机会说出来",
+    "reversals": {
+      "blocked": "分歧还没摆上桌",
+      "internalized": "心里有好几个声音在争论",
+      "release": "较劲的力气可以用来合作",
+      "excess": "把每个不同意见都当成挑战"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "五人",
+      "五个",
+      "五根",
+      "木杖",
+      "交错",
+      "交叉",
+      "半空",
+      "五支"
+    ],
+    "spoken": "五根杖在半空交错，每个人都想把自己的那根举起来。",
+    "focus_image": "半空交错的木杖",
+    "reflection": "许多意见挤在一处，先听听大家争的是去哪里，还是谁来决定怎么去。"
+  },
+  "Six of Wands": {
+    "name_cn": "权杖六",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "sixofwands.jpeg",
+    "rank": 6,
+    "family": "pip",
+    "visual_anchors": [
+      "骑马的人戴着桂冠",
+      "杖上也挂着花环"
+    ],
+    "flip_cue": "骑马的人戴着桂冠，杖上也挂着花环。",
+    "motifs": [
+      "花环"
+    ],
+    "upright_core": "让一份努力得到看见",
+    "reversals": {
+      "blocked": "认可来得比期待的慢",
+      "internalized": "重新想想最想得到谁的肯定",
+      "release": "不必靠掌声才承认自己的努力",
+      "excess": "太依赖别人的赞许"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "马",
+      "骑",
+      "桂冠",
+      "花环",
+      "花冠",
+      "绿冠",
+      "戴",
+      "月桂"
+    ],
+    "spoken": "头上有桂冠，杖上还有花环，谁的认可最有分量？",
+    "focus_image": "头上的桂冠",
+    "reflection": "被看见和被认可有时只差一句具体的话。真想听见的那一句，最希望由谁来说？"
+  },
+  "Seven of Wands": {
+    "name_cn": "权杖七",
+    "element": "Fire",
+    "yes_no": "maybe",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "sevenofwands.jpeg",
+    "rank": 7,
+    "family": "pip",
+    "visual_anchors": [
+      "绿衣人横杖站在高处",
+      "六根杖从下方伸来"
+    ],
+    "flip_cue": "绿衣人横杖站在高处，六根杖从下方伸来。",
+    "motifs": [
+      "高地"
+    ],
+    "upright_core": "挑一件值得守住的事",
+    "reversals": {
+      "blocked": "力气不够守住所有阵地",
+      "internalized": "心里在为自己辩护",
+      "release": "有些争执可以不再接招",
+      "excess": "时时防守让人难以接近"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "绿衣",
+      "高处",
+      "下方",
+      "六根",
+      "横杖"
+    ],
+    "spoken": "站得高也会吃力，下方的六根杖从不同方向伸来。",
+    "focus_image": "下方伸来的六根杖",
+    "reflection": "每一件事都守到底，很快会用尽力气。哪一项真碰到了原则，值得单独站出来说？"
+  },
+  "Eight of Wands": {
+    "name_cn": "权杖八",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "eightofwands.jpeg",
+    "rank": 8,
+    "family": "pip",
+    "visual_anchors": [
+      "八根木杖斜飞过晴空",
+      "下方是蜿蜒的河谷"
+    ],
+    "flip_cue": "八根木杖斜飞过晴空，下方是蜿蜒的河谷。",
+    "motifs": [
+      "河流"
+    ],
+    "upright_core": "留意迅速到来的消息和变化",
+    "reversals": {
+      "blocked": "进度可能慢于期待",
+      "internalized": "心里已经走在事情前面",
+      "release": "给接连的消息按一次暂停",
+      "excess": "太多变化挤在同一刻"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "木杖",
+      "八根",
+      "八支",
+      "斜",
+      "飞",
+      "晴空",
+      "天空",
+      "蓝天",
+      "河",
+      "谷"
+    ],
+    "spoken": "木杖飞过河谷的工夫，心里未必跟得上。",
+    "focus_image": "斜飞过河谷的八根木杖",
+    "reflection": "有些消息接连赶到，人却来不及有感受。先让其中一件落定，再看自己想不想跟上。"
+  },
+  "Nine of Wands": {
+    "name_cn": "权杖九",
+    "element": "Fire",
+    "yes_no": "maybe",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "nineofwands.jpeg",
+    "rank": 9,
+    "family": "pip",
+    "visual_anchors": [
+      "额头缠着绷带的人扶着木杖",
+      "身后立着一排杖"
+    ],
+    "flip_cue": "额头缠着绷带的人扶着木杖，身后立着一排杖。",
+    "motifs": [
+      "绷带"
+    ],
+    "upright_core": "护好剩下的力气再坚持",
+    "reversals": {
+      "blocked": "余力暂时跟不上",
+      "internalized": "没有说出口的疲惫需要被听见",
+      "release": "可以卸下一层戒备了",
+      "excess": "把每一次靠近都当作考验"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "额头",
+      "绷带",
+      "扶",
+      "一排"
+    ],
+    "spoken": "绷带还缠在额头上，握住木杖的手也有累的时候。",
+    "focus_image": "额头的绷带",
+    "reflection": "过去的防备也许有过用处。眼下若要继续保持，值得问清它究竟在守哪一处。"
+  },
+  "Ten of Wands": {
+    "name_cn": "权杖十",
+    "element": "Fire",
+    "yes_no": "no",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "tenofwands.jpeg",
+    "rank": 10,
+    "family": "pip",
+    "visual_anchors": [
+      "一人弯腰抱着十根木杖",
+      "前方露出房屋"
+    ],
+    "flip_cue": "一人弯腰抱着十根木杖，前方露出房屋。",
+    "motifs": [
+      "房屋"
+    ],
+    "upright_core": "算一算肩上的责任还有多重",
+    "reversals": {
+      "blocked": "手上的事已难独力收尾",
+      "internalized": "默默担着一份没说出口的责任",
+      "release": "卸下重担，先放下不必再做的事",
+      "excess": "连可以交出去的事也揽在身上"
+    },
+    "constructive_reversal": true,
+    "preferred_lens": "release",
+    "image_terms": [
+      "弯腰",
+      "弯",
+      "抱",
+      "十根",
+      "十支",
+      "一捆",
+      "一束",
+      "木杖",
+      "房屋",
+      "屋子",
+      "房子",
+      "腰",
+      "扛"
+    ],
+    "spoken": "抱紧这一捆木杖，反倒很难看清近在眼前的屋子。",
+    "focus_image": "弯腰抱着的十根木杖",
+    "reflection": "减轻负担也可以是把一件不必再做的事取消，未必要找另一个人来接下它。"
+  },
+  "Page of Wands": {
+    "name_cn": "权杖侍从",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "pageofwands.jpeg",
+    "rank": 11,
+    "family": "court",
+    "visual_anchors": [
+      "戴帽的人抬头端详发芽的木杖",
+      "身后是沙丘"
+    ],
+    "flip_cue": "戴帽的人抬头端详发芽的木杖，身后是沙丘。",
+    "motifs": [
+      "嫩叶"
+    ],
+    "upright_core": "给好奇一次试手的机会",
+    "reversals": {
+      "blocked": "灵感暂时还找不到做法",
+      "internalized": "心里藏着一个想尝试的点子",
+      "release": "允许自己只是试试看",
+      "excess": "频频开头却很少收尾"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "internalized",
+    "image_terms": [
+      "帽",
+      "发芽",
+      "芽",
+      "沙丘",
+      "抬头"
+    ],
+    "spoken": "沙丘前的人抬头看着新芽，一点新意就足以叫人停步。",
+    "focus_image": "沙丘前的新芽",
+    "reflection": "刚有一点兴趣，留出一小段可以随时放下的时间，往往比立刻许下长远承诺更合适。"
+  },
+  "Knight of Wands": {
+    "name_cn": "权杖骑士",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "knightofwands.jpeg",
+    "rank": 12,
+    "family": "court",
+    "visual_anchors": [
+      "骑士举着木杖",
+      "马的前蹄高高扬起"
+    ],
+    "flip_cue": "骑士举着木杖，马的前蹄高高扬起。",
+    "motifs": [
+      "沙丘"
+    ],
+    "upright_core": "趁勇气还热迈出一步",
+    "reversals": {
+      "blocked": "冲劲遇到了实际阻力",
+      "internalized": "心里急着换一片天地",
+      "release": "卸下急着赶到的压力",
+      "excess": "冲得太快把同伴落在身后"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "马",
+      "前蹄",
+      "扬起",
+      "骑",
+      "木杖"
+    ],
+    "spoken": "马的前蹄已经扬起，满腔热意也得看准落脚处。",
+    "focus_image": "高高扬起的马蹄",
+    "reflection": "一阵来得快的动静，只说明那一刻的速度。后来为何快慢有别，还需要当事人亲口说。"
+  },
+  "Queen of Wands": {
+    "name_cn": "权杖王后",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "queenofwands.jpeg",
+    "rank": 13,
+    "family": "court",
+    "visual_anchors": [
+      "王后手持向日葵",
+      "脚边坐着黑猫"
+    ],
+    "flip_cue": "王后手持向日葵，脚边坐着黑猫。",
+    "motifs": [
+      "向日葵"
+    ],
+    "upright_core": "大方表达自己的愿望",
+    "reversals": {
+      "blocked": "热情还没有得到回应",
+      "internalized": "把鼓励留给自己的愿望",
+      "release": "不必一直做带动气氛的人",
+      "excess": "急于带头压过别人的声音"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "blocked",
+    "image_terms": [
+      "向日葵",
+      "猫",
+      "脚边"
+    ],
+    "spoken": "向日葵握在手里，脚边的黑猫安安静静。",
+    "focus_image": "向日葵与黑猫",
+    "reflection": "明亮的自信容得下偶尔不想出面。即使不去照顾全场的气氛，也不必为此解释。"
+  },
+  "King of Wands": {
+    "name_cn": "权杖国王",
+    "element": "Fire",
+    "yes_no": "yes",
+    "suit": "Wands",
+    "arcana": "Minor",
+    "img": "kingofwands.jpeg",
+    "rank": 14,
+    "family": "court",
+    "visual_anchors": [
+      "国王侧身握着木杖",
+      "脚边卧着小蜥蜴"
+    ],
+    "flip_cue": "国王侧身握着木杖，脚边卧着小蜥蜴。",
+    "motifs": [
+      "嫩叶"
+    ],
+    "upright_core": "用清楚的方向带人同行",
+    "reversals": {
+      "blocked": "想做的事还缺同伴",
+      "internalized": "心里有一幅尚未说出的远景",
+      "release": "给同行的人留出决定的余地",
+      "excess": "把自己的节奏强加给别人"
+    },
+    "constructive_reversal": false,
+    "preferred_lens": "excess",
+    "image_terms": [
+      "侧身",
+      "蜥蜴",
+      "脚边",
+      "木杖"
+    ],
+    "spoken": "人侧身握着木杖，脚边还有一只小小的蜥蜴。",
+    "focus_image": "脚边的蜥蜴",
+    "reflection": "能发起一件事，也要给一起做事的人留出说不同意见的地方。"
+  }
+}

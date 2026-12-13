@@ -6,7 +6,7 @@ import { createCardShadowMaterial } from './shaders.js'
 import { dampAlpha } from './navigation.js'
 import { tableSlots, previewSlots, previewEnvelope, prepareStoryEnvelope, storySlots, poseStoryCard } from './storyFraming.js'
 import { createPreviewMorph } from './previewMorph.js'
-import { createDeckEffects } from './deckEffects.js'
+import { createDeckEffects, createReadingThreads } from './deckEffects.js'
 import { CROSS_SLIDE, FLIP_TIME, orbitPhase, SPLIT_START, ORBIT_START } from './ceremony.js'
 
 const { smootherstep } = T.MathUtils
@@ -87,7 +87,49 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   }
   const single = makeCard()
   for (let i = 0; i < 10; i++) pool.push(makeCard())
-  const all = [...pool, single]
+  const clarifier = makeCard()
+  clarifier.mesh.name = 'Clarifier'
+  const shoe = new T.InstancedMesh(geometry,[front,back,edge],6)
+  shoe.name = 'RemainingDeck'
+  shoe.frustumCulled = shoe.visible = false
+  scene.add(shoe)
+  const threads = createReadingThreads(scene)
+  const all = [...pool, single, clarifier]
+  let group = [], groupTargets = [], extraTargets = [], extraTime = 0
+  function showClarifier({card, card_indices}, animated) {
+    faceUp(clarifier,card,card.reversed,false)
+    extraTime = animated ? 0 : 1
+    extraTargets = card_indices.slice(0,2)
+    if (animated) audio.playDealCard()
+  }
+  function tickClarifier(dt, reduced) {
+    const before = extraTime
+    extraTime = reduced ? 1 : Math.min(1,extraTime+dt/1.65)
+    const t=extraTime, travel=smootherstep(t,.09,.88), flip=smootherstep(t,.42,.95)
+    const card = clarifier.mesh
+    const startX = phone ? -.26 : -.57
+    const endX = phone ? 0 : .37
+    const endZ = story.length > 3 ? .445 : .225
+    shoe.visible = t<.97
+    if (shoe.visible) for (let i=0;i<6;i++) {
+      tmp.position.set(startX+.004*i,.819+.004*i,endZ-.04)
+      tmp.rotation.set(0,.18-i*.05,PI)
+      tmp.scale.setScalar(.82*(1-smootherstep(t,.68,.97)))
+      tmp.updateMatrix()
+      shoe.setMatrixAt(i,tmp.matrix)
+    }
+    shoe.instanceMatrix.needsUpdate=shoe.visible
+    const arc = Math.sin(Math.PI*t)
+    card.visible=true
+    card.position.set(mix(startX+.02,endX,travel),mix(.846,.822,travel)+.245*arc,endZ-.04*(1-travel)-.092*arc)
+    card.scale.setScalar(mix(.82,phone ? .92 : 1.02,travel))
+    card.quaternion.setFromAxisAngle(yAxis,mix(-.07,clarifier.reversed?PI:0,travel))
+      .multiply(flat.setFromAxisAngle(zAxis,PI*(1-flip)))
+    card.updateMatrix()
+    shadow(card)
+    if (before<.73 && t>=.73) audio.playRevealChime(clarifier.reversed)
+    threads.tick(t>.69 ? card : null,extraTargets,pool,clock,true)
+  }
   let station = 'overview', phase = '', mobile = false, spread = preview
   let crossing = -1, under = -1, slideTime = 0
   let slots = [], arc = [], count = 0, hover = -1, returning = null
@@ -193,6 +235,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     live.weight = entryTime = echo = 0
     focusIndex = -1
     dealt = unveiled = false
+    group = groupTargets = extraTargets = []
+    shoe.visible = false
+    threads.hide()
     fx.cancel()
     for (const item of all) {
       item.shown = item.reversed = false
@@ -273,6 +318,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   function undoCard(index) {
     if (index < 0 || index >= count) return
     if (returning) sources[returning.source] = 0
+    group = groupTargets = extraTargets = []
+    shoe.visible = false
+    threads.hide()
     fx.cancel()
     focusIndex = -1
     returning = pool.splice(index, 1)[0]
@@ -498,11 +546,15 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       }
       if (!item.action && focusIndex === index) cue?.('settle', index, item.reversed)
     } else if (item.shown && index >= 0 && phase === 'reading') {
-      const active = spotlight === index
+      const active = group.length ? group.includes(index) : spotlight === index
       const weight = mix(starts[index], Number(active), smootherstep(lead, active ? 0.12 : 0, active ? 0.60 : 0.52))
       spotWeights[index] = weight
-      poseStoryCard(mesh, story[index], weight, item.reversed, echo, slot, entry)
-      item.face.emissive.setScalar(0.54 + weight * 0.04)
+      // A connection keeps all participants in their own slots, including the crossing pair.
+      if (group.length) {
+        poseStoryCard(mesh, story[index], 0, item.reversed, weight*.24, slot, entry)
+        if (index===under && active) mesh.position.z += .118*weight
+      } else poseStoryCard(mesh, story[index], weight, item.reversed, echo, slot, entry)
+      item.face.emissive.setScalar(0.54 + weight * (group.length ? .28 : .04))
       mesh.updateMatrix()
       shadow(mesh, weight)
       return
@@ -629,6 +681,9 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
       }
     }
     live.mesh = pool[reading ? spotlight : focusIndex]?.mesh || null
+    if (reading && clarifier.shown) tickClarifier(dt,reduced)
+    if (reading && group.length) threads.tick(live.mesh, groupTargets, pool, clock, false)
+    else if (!clarifier.shown) threads.hide()
     if (previewing) fx.tick(clock, morph.visible, 0, morph.opacity, null)
     else fx.tick(clock, table && !idle && showSlots, resonance, reading ? (ceremony?.fx.draw ?? 1) * 0.52 : 0.76, live.mesh)
     live.weight = reading ? spotWeights[spotlight] || 0 : phase === 'reveal' && live.mesh
@@ -720,12 +775,16 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     },
     get dealt() { return dealt },
     get unveiled() { return unveiled },
+    showClarifier,
     includeCards(bounds) {
+      if (clarifier.mesh.visible) bounds.card(clarifier.mesh)
       for (let i = 0; i < count; i++) bounds.card(pool[i].mesh)
     },
     setTrace: fx.trace,
     positionAt(index) { return pool[index]?.mesh.position },
-    setSpotlight(index = -1, ensemble = false, linksTo = []) {
+    setSpotlight(index = -1, ensemble = false, linksTo = [], indices = []) {
+      group = indices
+      groupTargets = indices.slice(1)
       fx.connect(index, linksTo)
       starts.set(spotWeights)
       lead = 0

@@ -572,6 +572,9 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     revealCard(index, card, reversed, delay) {
       deck?.revealCard(index, card, reversed, delay)
     },
+    showClarifier(data, animated = true) {
+      deck?.showClarifier(data, animated)
+    },
     setStoryBeat(beat, omitNarrative = false) {
       greeting = 0
       const closing = !beat && beatKind === 'advice'
@@ -595,9 +598,10 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
         stations.setDrama(station === 'overview' ? 'normal' : 'ritual')
         return
       }
-      const card = beatKind === 'card'
+      const connection = beatKind === 'connection'
+      const card = connection || beatKind === 'card'
       const echo = beatKind === 'narrative'
-      deck.setSpotlight(card ? Math.max(0, beat.cardIndex) : -1, echo, beat.linksTo)
+      deck.setSpotlight(card ? Math.max(0, beat.cardIndex) : -1, echo, beat.linksTo, connection ? beat.card_indices : [])
       master.perform(beat)
       stations.setDrama(echo ? 'divine' : 'story')
       if (beatKind === 'advice') audio.playFinaleResolution(beat.quiet || reduced.matches)

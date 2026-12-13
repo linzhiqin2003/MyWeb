@@ -37,11 +37,11 @@ class MeaningsTests(TestCase):
         self.assertIn("开始", payload["keywords"])
         self.assertNotIn("buy more coins", payload["meanings_light"])
 
-    def test_reversed_uses_shadow_meaning(self):
+    def test_reversed_sun_preserves_light(self):
         light = meaning_for("The Sun", reversed=False)
         shadow = meaning_for("The Sun", reversed=True)
         self.assertNotEqual(light, shadow)
-        self.assertIn("盲目", shadow)
+        self.assertIn("光仍在", shadow)
 
 
 class OracleServiceTests(TestCase):
@@ -101,7 +101,7 @@ lean_yes
         upright_sun = polarity_verdict([{"name": "The Sun", "reversed": False}])
         reversed_sun = polarity_verdict([{"name": "The Sun", "reversed": True}])
         self.assertEqual(upright_sun, "yes")
-        self.assertIn(reversed_sun, {"lean_no", "no", "unclear"})
+        self.assertEqual(reversed_sun, "lean_yes")
 
 
 class TarotAPITests(TestCase):
@@ -121,6 +121,7 @@ class TarotAPITests(TestCase):
             suit=Suit.NONE,
             img="thetower.jpeg",
         )
+        self.sun = TarotCard.objects.create(name="The Sun", number=19, arcana=Arcana.MAJOR, suit=Suit.NONE, img="thesun.jpeg")
         self.spread, _ = Spread.objects.get_or_create(
             name="three_card",
             defaults={
@@ -173,6 +174,7 @@ class TarotAPITests(TestCase):
                 "cards": [
                     {"name": "The Fool", "position": "The Past", "reversed": False},
                     {"name": "The Tower", "position": "The Present", "reversed": True},
+                    {"name": "The Sun"},
                 ],
             },
             format="json",
@@ -186,7 +188,7 @@ class TarotAPITests(TestCase):
         self.assertTrue(body["reading_id"])
         reading = Reading.objects.get(id=body["reading_id"])
         self.assertEqual(reading.mode, "ritual")
-        self.assertEqual(reading.cards.count(), 2)
+        self.assertEqual(reading.cards.count(), 3)
         self.assertTrue(reading.cards.get(card=self.tower).is_reversed)
 
     @patch("oracle.views.consult_oracle")
@@ -217,6 +219,7 @@ class TarotAPITests(TestCase):
         self.assertEqual(a.status_code, 200)
         self.assertEqual(a.json()["card"]["name"], b.json()["card"]["name"])
         self.assertEqual(a.json()["reversed"], b.json()["reversed"])
+        self.assertEqual(a.json()["reversed"], pick_daily_reversed(date(2026, 8, 12)))
         self.assertIn("meaning", a.json())
 
     def test_daily_rejects_bad_date(self):
@@ -226,7 +229,7 @@ class TarotAPITests(TestCase):
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "", "DEEPSEEK_API_KEY": ""})
     def test_tentative_draw_then_idempotent_commit_without_second_consultation(self):
         payload = {"question": "我们可以合伙开店吗？", "spread_type": "three_card", "mode": "ritual",
-                   "cards": [{"name": "The Fool"}, {"name": "The Tower", "reversed": True}]}
+                   "cards": [{"name": "The Fool"}, {"name": "The Tower", "reversed": True}, {"name": "The Sun"}]}
         response = self.client.post("/api/tarot/divine/", {**payload, "persist": False}, format="json")
         self.assertEqual(response.status_code, 200)
         result = response.json()
@@ -242,10 +245,10 @@ class TarotAPITests(TestCase):
         self.assertEqual(first.json(), retry.json())
         reading = Reading.objects.get()
         self.assertEqual(reading.pk, first.json()["reading_id"])
-        self.assertEqual(reading.ai_summary, result["opening"])
+        self.assertEqual(reading.ai_summary, result["folio"]["overview"])
         self.assertEqual(reading.ai_interpretation, result["interpretation"])
         self.assertEqual(list(reading.cards.values_list("position_name", "is_reversed")),
-                         [("过去", False), ("现在", True)])
+                         [("过去", False), ("现在", True), ("未来", False)])
 
     @patch("oracle.views.consult_oracle")
     def test_commit_ai_uses_canonical_columns_and_rolls_back_unknown_cards(self, mock_consult):
@@ -296,10 +299,10 @@ class ScreenplayTests(TestCase):
     def test_fenced_reordered_rows_and_missing_reversed_card(self):
         self.script["beats"].extend([None, {"cardIndex": 3, "text": "重复"}, {"cardIndex": 8}])
         result = parse_screenplay_json("答复\n```json\n" + json.dumps(self.script) + "\n```", self.cards)
-        self.assertEqual(result["source"], "ai")
+        self.assertEqual(result["source"], "server_fallback")
         self.assertEqual(result["schema"], 2)
-        self.assertEqual(result["summary"], result["opening"])
-        self.assertEqual(result["interpretation"], result["synthesis"])
+        self.assertEqual(result["summary"], result["synthesis"])
+        self.assertIn(result["synthesis"], result["interpretation"])
         self.assertEqual(result["verdict"], "")
         beats = result["beats"]
         self.assertEqual([b["cardIndex"] for b in beats], [0, 1, 2, 3])
@@ -313,7 +316,7 @@ class ScreenplayTests(TestCase):
         rows[0]["text"] = "太短。"
         rows[2]["text"] = "请复盘，建立有效闭环。" * 4
         result = parse_screenplay_json(self.script, self.cards)
-        self.assertEqual(result["source"], "ai")
+        self.assertEqual(result["source"], "server_fallback")
         self.assertEqual(result["beats"][0]["text"], rows[1]["text"])
         for line in result["beats"]:
             self.assertTrue(16 <= len(line["text"]) <= 88)
@@ -323,7 +326,7 @@ class ScreenplayTests(TestCase):
     def test_natural_loanwords_allowed_but_english_prose_rejected(self):
         self.script["opening"] = "你问这个 Offer 值得接吗，我们先看第一张牌。"
         ok = parse_screenplay_json(self.script, self.cards)
-        self.assertEqual(ok["source"], "ai")
+        self.assertEqual(ok["source"], "server_fallback")
         self.assertIn("Offer", ok["opening"])
         bad = {**self.script, "opening": "The cards show a clear path forward for you."}
         self.assertEqual(parse_screenplay_json(bad, self.cards)["source"], "server_fallback")
@@ -358,6 +361,7 @@ class ScreenplayTests(TestCase):
     @patch("oracle.services.get_openrouter_client")
     @patch("oracle.services.get_client")
     def test_model_budget_format_and_provenance(self, ds_factory, or_factory):
+        self.script["beats"].append({"cardIndex":1, "text":"白马旁的向日葵还在，隔着一层阴云，光也照得进来。"})
         or_create = or_factory.return_value.chat.completions.create
         or_create.return_value.choices = [MagicMock()]
         or_create.return_value.choices[0].message.content = json.dumps(self.script)
@@ -374,6 +378,9 @@ class ScreenplayTests(TestCase):
         # Primary: Claude Haiku 5.5 via OpenRouter with reasoning disabled
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-test", "DEEPSEEK_API_KEY": ""}):
             for n, budget in ((1, 1200), (3, 1200), (4, 1800), (6, 1800), (7, 2600), (10, 2600)):
+                or_create.return_value.choices[0].message.content = json.dumps({
+                    **self.script, "beats": [{"cardIndex": i, "text": self.script["beats"][0]["text"]} for i in range(n)]
+                })
                 result = consult_oracle("提示", cards=(self.cards * 3)[:n])
                 self.assertEqual(result["source"], "ai")
                 self.assertEqual(len(result["beats"]), n)

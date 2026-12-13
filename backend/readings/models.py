@@ -45,6 +45,17 @@ class Spread(models.Model):
 
 
 class Reading(models.Model):
+    reading_document = models.JSONField(default=dict, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["session_key"], name="reading_nonempty_session_key",
+                condition=models.Q(session_key__isnull=False) & ~models.Q(session_key=""),
+            )
+        ]
+
     session_key = models.CharField(max_length=255, blank=True, null=True)
     question = models.TextField()
     spread = models.ForeignKey(Spread, on_delete=models.SET_NULL, null=True, blank=True)

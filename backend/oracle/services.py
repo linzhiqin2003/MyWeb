@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import math
@@ -14,6 +13,9 @@ from typing import Any, Dict, Sequence
 from cards.meanings import CARD_MEANINGS, meaning_for
 from common.deepseek_models import CHAT_MODEL, get_client, non_thinking_kwargs
 
+from .engine.question import polarity_verdict
+from .engine.validation import clean
+
 logger = logging.getLogger(__name__)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -22,7 +24,6 @@ DEFAULT_ORACLE_MODEL = "anthropic/claude-haiku-5.5"
 VALID_TONES = {"hopeful", "cautionary", "transformative", "conflicted", "serene"}
 VALID_VERDICTS = {"yes", "lean_yes", "unclear", "lean_no", "no"}
 
-POLARITY_SCORE = {"yes": 1.0, "maybe": 0.0, "no": -1.0}
 
 
 EMOTIONS = {"observe", "remember", "question", "reassure", "release"}
@@ -115,7 +116,7 @@ def parse_oracle_text(ai_text: str, mode: str = "ritual") -> Dict[str, str]:
     if not sections["advice"]:
         sections["advice"] = "先停一下，看清自己真正想要的，再迈下一步。"
     if not sections["interpretation"]:
-        sections["interpretation"] = "The mists part slowly. Listen again."
+        sections["interpretation"] = "请再看一眼牌面，留意最先吸引你的细节。"
 
     if mode == "yesno" and not sections["verdict"]:
         sections["verdict"] = "unclear"
@@ -124,20 +125,7 @@ def parse_oracle_text(ai_text: str, mode: str = "ritual") -> Dict[str, str]:
 
 
 def _line(value, limit):
-    if not isinstance(value, str):
-        return ""
-    value = "".join(value.split())
-    cn_chars = len(re.findall(r"[\u3400-\u9fff]", value))
-    en_words = len(re.findall(r"[A-Za-z]{2,}", value))
-    if cn_chars < 4 or en_words >= 4 or (en_words > 0 and cn_chars < en_words * 4):
-        return ""
-    if any(word in value for word in BANNED):
-        return ""
-    if len(value) <= limit:
-        return value
-    short = value[:limit - 1]
-    cut = max(short.rfind(mark) for mark in "，。！？、；")
-    return (short[:cut] if cut >= limit // 2 else short) + "。"
+    return clean(value, limit)
 
 
 def _card_beat(card, index):
@@ -145,10 +133,10 @@ def _card_beat(card, index):
     label = CARD_MEANINGS.get(name, {}).get("name_cn", "这张牌")
     rev = bool(card.get("reversed") or card.get("is_reversed"))
     meaning = meaning_for(name, rev) or "等心静下来，再看看最先吸引你的那处细节"
-    position = _line(card.get("position_cn"), 10)
+    position = card.get("position_cn")
     place = f"在「{position}」这里" if position else "在烛光里"
     if rev:
-        text = f"{place}，「{label}」倒了过来。先留心这份不安从何而来，{meaning}。"
+        text = f"{place}，「{label}」倒了过来。{meaning}。"
     else:
         text = f"{place}，「{label}」正朝着你。想到你刚才那一问，我会多看一眼这里，{meaning}。"
     return {"cardIndex": index, "text": _line(text, 75), "emotion": "remember" if rev else "observe",
@@ -159,7 +147,7 @@ def _screenplay(source, opening, beats, synthesis, advice, tone, verdict):
     return {
         "schema": 2, "source": source, "opening": opening, "beats": beats,
         "synthesis": synthesis, "advice": advice, "tone": tone, "verdict": verdict,
-        "summary": opening, "interpretation": synthesis or "\n".join(b["text"] for b in beats),
+        "summary": synthesis or opening, "interpretation": "\n".join([b["text"] for b in beats] + ([synthesis] if synthesis else [])),
     }
 
 
@@ -174,7 +162,7 @@ def fallback_reading(mode="ritual", cards=()):
         verdict = polarity_verdict(cards)
         opening = {"yes": "天平朝「是」沉了下去。", "lean_yes": "天平稍稍偏向「是」。",
                    "no": "天平偏向「否」，先缓一缓吧。", "lean_no": "眼下，天平微微偏向「否」。",
-                   "unclear": "天平还在轻轻摇晃，今晚先不急着下断语。"}[verdict]
+                   "conditional": "天平还在轻轻摇晃，今晚先不急着下断语。"}[verdict]
         tone = "hopeful" if "yes" in verdict else "cautionary" if "no" in verdict else "conflicted"
     beats = [_card_beat(card, i) for i, card in enumerate(cards)]
     return _screenplay("server_fallback", opening, beats, "", advice, tone, verdict)
@@ -234,6 +222,8 @@ def validate_screenplay(data, cards, mode, *, source):
         }
     if not by_index:
         return None
+    if len(by_index) != len(cards):
+        source = "server_fallback"
     beats = [by_index.get(i) or _card_beat(card, i) for i, card in enumerate(cards)]
     synthesis = _line(data.get("synthesis"), 92) if len(cards) > 1 else ""
     tone, verdict = data.get("tone"), data.get("verdict")
@@ -254,7 +244,10 @@ def get_openrouter_client(api_key: str):
     return OpenAI(api_key=api_key, base_url=OPENROUTER_BASE_URL, timeout=35.0)
 
 
-def consult_oracle(prompt: str, mode: str = "ritual", cards=()) -> Dict[str, Any]:
+def consult_oracle(prompt: str | dict, mode: str = "ritual", cards=()) -> Dict[str, Any]:
+    if isinstance(prompt, dict):
+        from .narrator import consult
+        return consult(prompt)
     budget = 1200 if len(cards) <= 3 else 1800 if len(cards) <= 6 else 2600
     messages = [
         {
@@ -304,40 +297,16 @@ def consult_oracle(prompt: str, mode: str = "ritual", cards=()) -> Dict[str, Any
         return fallback_reading(mode, cards)
 
 
-def polarity_verdict(cards: Sequence[Dict[str, Any]]) -> str:
-    """Heuristic yes/no tilt from card polarities and reversals."""
-    if not cards:
-        return "unclear"
-    total = 0.0
-    for card in cards:
-        name = card.get("name") or ""
-        extra = CARD_MEANINGS.get(name, {})
-        score = POLARITY_SCORE.get(extra.get("yes_no", "maybe"), 0.0)
-        if card.get("reversed") or card.get("is_reversed"):
-            score *= -0.7
-        total += score
-    avg = total / len(cards)
-    if avg >= 0.55:
-        return "yes"
-    if avg >= 0.2:
-        return "lean_yes"
-    if avg <= -0.55:
-        return "no"
-    if avg <= -0.2:
-        return "lean_no"
-    return "unclear"
+def _hash32(text):
+    value = 2166136261
+    for byte in text.encode("utf-8"):
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
 
 
-def pick_daily_index(day: date, n: int, salt: str = "") -> int:
-    if n <= 0:
-        return 0
-    raw = f"{day.isoformat()}|{salt}".encode("utf-8")
-    digest = hashlib.sha256(raw).hexdigest()
-    return int(digest, 16) % n
+def pick_daily_index(day: date, n: int, salt: str = "daily") -> int:
+    return _hash32(f"{day.isoformat()}|{salt}") % n if n > 0 else 0
 
 
 def pick_daily_reversed(day: date, chance: float = 0.28) -> bool:
-    raw = f"{day.isoformat()}|reversed".encode("utf-8")
-    digest = hashlib.sha256(raw).hexdigest()
-    bucket = int(digest[:8], 16) / 0xFFFFFFFF
-    return bucket < chance
+    return _hash32(f"{day.isoformat()}|reversed") / 0xFFFFFFFF < chance

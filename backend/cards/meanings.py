@@ -249,6 +249,8 @@ def enrich_card(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def meaning_for(name: str, reversed: bool = False) -> str:
     extra = CARD_MEANINGS.get(name, {})
-    key = "meanings_shadow" if reversed else "meanings_light"
-    lines = extra.get(key) or extra.get("meanings_light") or []
-    return "；".join(lines)
+    from oracle.engine.catalog import CARDS
+    card = CARDS.get(name)
+    if card:
+        return card["reversals"][card["preferred_lens"]] if reversed else card["upright_core"]
+    return "；".join(extra.get("meanings_light", []))

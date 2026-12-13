@@ -1,0 +1,945 @@
+{
+  "single_card": {
+    "name_cn": "每日一牌",
+    "grammar": "只取一处画面，带到今天一个具体场景里。",
+    "nodes": [
+      {
+        "position": "The Message",
+        "position_cn": "神谕",
+        "role": "眼前可以试的一件事",
+        "weight": 1.5,
+        "focus": "提醒只落到今天一处具体的分寸。"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [],
+    "edges": [],
+    "invitation": "今天遇见相似的场景，给自己一口呼吸的工夫，再决定下一句话怎么说。"
+  },
+  "yes_no": {
+    "name_cn": "是非一问",
+    "grammar": "辨清要不要做的动作和会改变判断的条件。",
+    "nodes": [
+      {
+        "position": "The Answer",
+        "position_cn": "答案",
+        "role": "天平所称的这一步",
+        "weight": 1.5,
+        "focus": "先分清自己可做的动作、时机和别人决定的结果。"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [],
+    "edges": [],
+    "invitation": "把你打算做的那一步单独拿出来看。哪一个条件改变了，你就会改口？"
+  },
+  "three_card": {
+    "name_cn": "三牌阵 · 时间之河",
+    "grammar": "沿过去、现在和未来看什么被带到了今天，照旧走下去会怎样。",
+    "nodes": [
+      {
+        "position": "The Past",
+        "position_cn": "过去",
+        "role": "延续到今天的痕迹",
+        "weight": 1.5,
+        "focus": "原来有用的一招，放到今天还管用吗"
+      },
+      {
+        "position": "The Present",
+        "position_cn": "现在",
+        "role": "眼下正在变化的部分",
+        "weight": 1,
+        "focus": "眼下缺的是哪一点真实消息"
+      },
+      {
+        "position": "The Future",
+        "position_cn": "未来",
+        "role": "继续这样做的可能方向",
+        "weight": 1,
+        "focus": "说一个走向会因何改变的条件，不预言"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        1,
+        2
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "sequence"
+      ],
+      [
+        1,
+        2,
+        "sequence"
+      ],
+      [
+        0,
+        2,
+        "compare"
+      ]
+    ],
+    "invitation": "过去带来的习惯还在今天起作用。要是下一次换一种回应，故事会从哪一刻开始不同？"
+  },
+  "situation_action_outcome": {
+    "name_cn": "处境 · 行动 · 结果",
+    "grammar": "行动要能做到，结果取决于这一步是否落实。",
+    "nodes": [
+      {
+        "position": "Situation",
+        "position_cn": "处境",
+        "role": "眼下的条件",
+        "weight": 1.5,
+        "focus": "哪件事实是眼下的起点"
+      },
+      {
+        "position": "Action",
+        "position_cn": "行动",
+        "role": "可以亲自采取的行动",
+        "weight": 1.5,
+        "focus": "不必别人先答应也能做的事"
+      },
+      {
+        "position": "Outcome",
+        "position_cn": "结果",
+        "role": "做完之后值得观察的信号",
+        "weight": 1,
+        "focus": "做过才会知道什么"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        1,
+        2
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "action"
+      ],
+      [
+        1,
+        2,
+        "action"
+      ],
+      [
+        0,
+        2,
+        "compare"
+      ]
+    ],
+    "invitation": "处境暂时不变，也还有一步可以由你来选。做过之后，留意事情有没有给出不同的回应。"
+  },
+  "cross": {
+    "name_cn": "十字牌阵",
+    "grammar": "分清纵向的压力与根基，横向追看来处和去向。",
+    "nodes": [
+      {
+        "position": "Present Situation",
+        "position_cn": "此刻",
+        "role": "当下的重心",
+        "weight": 1.5,
+        "focus": "此时最想保住的一样东西"
+      },
+      {
+        "position": "Challenge",
+        "position_cn": "阻力",
+        "role": "让脚步停住的压力",
+        "weight": 1,
+        "focus": "眼前阻碍也许有何用处"
+      },
+      {
+        "position": "Foundation",
+        "position_cn": "根基",
+        "role": "长久以来的支点",
+        "weight": 1,
+        "focus": "什么让人站得稳"
+      },
+      {
+        "position": "Past Influence",
+        "position_cn": "来处",
+        "role": "一路带来的经验",
+        "weight": 1,
+        "focus": "以前合用的经验在哪儿失效"
+      },
+      {
+        "position": "Future Potential",
+        "position_cn": "将往",
+        "role": "顺势而行的去处",
+        "weight": 1,
+        "focus": "沿这条路需要留意怎样的变化"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        1,
+        0,
+        2
+      ],
+      [
+        3,
+        0,
+        4
+      ]
+    ],
+    "edges": [
+      [
+        1,
+        0,
+        "tension"
+      ],
+      [
+        0,
+        2,
+        "support"
+      ],
+      [
+        3,
+        0,
+        "sequence"
+      ],
+      [
+        0,
+        4,
+        "sequence"
+      ],
+      [
+        1,
+        2,
+        "compare"
+      ]
+    ],
+    "invitation": "眼前拦路的事，和一路撑住你的东西，也许离得很近。哪一样你想继续带着走？"
+  },
+  "decision": {
+    "name_cn": "抉择分叉",
+    "grammar": "按提问顺序对应两条路，同一把尺比较所得、代价和谁承担。课题是共同尺度。",
+    "nodes": [
+      {
+        "position": "You",
+        "position_cn": "你",
+        "role": "选择时自己的立场",
+        "weight": 1.5,
+        "focus": "迟迟不能选，可能是把哪两笔账算在一起"
+      },
+      {
+        "position": "Path A",
+        "position_cn": "A 之路",
+        "role": "第一条路的收获与代价",
+        "weight": 1,
+        "focus": "走第一条路，真能放下什么，又得接下什么"
+      },
+      {
+        "position": "Path B",
+        "position_cn": "B 之路",
+        "role": "第二条路的收获与代价",
+        "weight": 1,
+        "focus": "第二条路有哪样具体的好，代价又是什么"
+      },
+      {
+        "position": "Advice",
+        "position_cn": "劝诫",
+        "role": "两边都不能略过的代价",
+        "weight": 1,
+        "focus": "两边容易漏算的是哪笔隐形代价"
+      },
+      {
+        "position": "The Lesson",
+        "position_cn": "课题",
+        "role": "衡量两条路的共同尺度",
+        "weight": 1.5,
+        "focus": "用一条能问到答案的标准比较两边，给出有条件的取舍"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        1,
+        2,
+        4
+      ],
+      [
+        3,
+        1,
+        2
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "support"
+      ],
+      [
+        0,
+        2,
+        "support"
+      ],
+      [
+        1,
+        2,
+        "compare"
+      ],
+      [
+        3,
+        1,
+        "action"
+      ],
+      [
+        3,
+        2,
+        "action"
+      ],
+      [
+        3,
+        4,
+        "support"
+      ],
+      [
+        4,
+        1,
+        "support"
+      ],
+      [
+        4,
+        2,
+        "support"
+      ]
+    ],
+    "invitation": "假如两条路都得放下一点东西，你想保住什么？再看看，代价最后落在谁身上。"
+  },
+  "relationship": {
+    "name_cn": "关系牌阵",
+    "grammar": "只谈双方可见的互动，区分个人表现与关系本身。",
+    "nodes": [
+      {
+        "position": "You",
+        "position_cn": "你",
+        "role": "自己投入的部分",
+        "weight": 1.5,
+        "focus": "在意对方时也有什么要求可以承认"
+      },
+      {
+        "position": "The Other",
+        "position_cn": "对方",
+        "role": "对方可观察到的表现",
+        "weight": 1,
+        "focus": "已知的行为有多种解释，牌看不透对方此刻的真实想法"
+      },
+      {
+        "position": "The Bond",
+        "position_cn": "连结",
+        "role": "互动中反复出现的模式",
+        "weight": 1.5,
+        "focus": "双向的事，哪一半只能交还给对方"
+      },
+      {
+        "position": "The Challenge",
+        "position_cn": "卡点",
+        "role": "阻碍靠近的地方",
+        "weight": 1,
+        "focus": "一种貌似体面的试探会怎样弄巧成拙"
+      },
+      {
+        "position": "Advice",
+        "position_cn": "劝诫",
+        "role": "下次谈话可以尝试的改变",
+        "weight": 1,
+        "focus": "如何坦白而不逼问，话术留给行动栏"
+      },
+      {
+        "position": "Outcome",
+        "position_cn": "走向",
+        "role": "相处方式延续的可能",
+        "weight": 1,
+        "focus": "区分一时状况和持续模式，什么回应会改变判断"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        2,
+        1
+      ],
+      [
+        3,
+        4,
+        5
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "compare"
+      ],
+      [
+        0,
+        2,
+        "support"
+      ],
+      [
+        1,
+        2,
+        "support"
+      ],
+      [
+        2,
+        3,
+        "tension"
+      ],
+      [
+        3,
+        4,
+        "action"
+      ],
+      [
+        4,
+        5,
+        "action"
+      ]
+    ],
+    "invitation": "你的心意、对方做过的事、两个人养成的习惯，值得分开来看。哪件事还需要对方亲口回答？"
+  },
+  "horseshoe": {
+    "name_cn": "马蹄铁",
+    "grammar": "把环境与自己的反应分开，分辨尚待证实的因素、担忧和实际趋势。",
+    "nodes": [
+      {
+        "position": "Past",
+        "position_cn": "过去",
+        "role": "留下的经验",
+        "weight": 1.5,
+        "focus": "带来的哪种旧习惯未必合用"
+      },
+      {
+        "position": "Present",
+        "position_cn": "现在",
+        "role": "目前的落脚点",
+        "weight": 1,
+        "focus": "留意已看见的迹象"
+      },
+      {
+        "position": "Hidden",
+        "position_cn": "隐秘",
+        "role": "还待查明的因素",
+        "weight": 1,
+        "focus": "哪些还不知道，暂时别猜"
+      },
+      {
+        "position": "The Self",
+        "position_cn": "自我",
+        "role": "自己可选的姿态",
+        "weight": 1,
+        "focus": "能由自己选的姿态"
+      },
+      {
+        "position": "Environment",
+        "position_cn": "环境",
+        "role": "周围的现实条件",
+        "weight": 1,
+        "focus": "怎样核实外部条件，别替人猜动机"
+      },
+      {
+        "position": "Hopes & Fears",
+        "position_cn": "希冀与惧",
+        "role": "愿望与担心的投影",
+        "weight": 1,
+        "focus": "先写盼什么，再写怕什么"
+      },
+      {
+        "position": "Outcome",
+        "position_cn": "结果",
+        "role": "在这些条件下的走向",
+        "weight": 1,
+        "focus": "到了所问的时间，怎样辨认走向"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        1,
+        6
+      ],
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        1,
+        5,
+        6
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "sequence"
+      ],
+      [
+        1,
+        6,
+        "sequence"
+      ],
+      [
+        2,
+        4,
+        "tension"
+      ],
+      [
+        3,
+        4,
+        "tension"
+      ],
+      [
+        1,
+        5,
+        "compare"
+      ],
+      [
+        5,
+        6,
+        "compare"
+      ],
+      [
+        2,
+        3,
+        "support"
+      ]
+    ],
+    "invitation": "先把周围真正发生的事和心里预演的结果分开。你会发现，还有些消息值得等一等。"
+  },
+  "shadow": {
+    "name_cn": "阴影工作",
+    "grammar": "先承认防御的保护作用，再试探如何整合，不推定创伤。",
+    "nodes": [
+      {
+        "position": "Persona",
+        "position_cn": "面具",
+        "role": "保护自己的方式",
+        "weight": 1.5,
+        "focus": "一种看似妥帖的保护，可能替你省去了哪句话"
+      },
+      {
+        "position": "Shadow",
+        "position_cn": "阴影",
+        "role": "尚未表达的需要",
+        "weight": 1,
+        "focus": "中间还有哪一种选择，可以不用在两个极端中二选一"
+      },
+      {
+        "position": "The Wound",
+        "position_cn": "旧伤",
+        "role": "可能触动旧感受的地方",
+        "weight": 1,
+        "focus": "区分眼下确有的危险与旧感受。别编创伤、诊断人格或断定有过受伤经历"
+      },
+      {
+        "position": "Integration",
+        "position_cn": "整合",
+        "role": "可以安全靠近的部分",
+        "weight": 1.5,
+        "focus": "怎样既不勉强又保留一点尝试的自由"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        2,
+        0,
+        1
+      ],
+      [
+        2,
+        1,
+        3
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "tension"
+      ],
+      [
+        2,
+        0,
+        "action"
+      ],
+      [
+        2,
+        1,
+        "action"
+      ],
+      [
+        1,
+        3,
+        "action"
+      ],
+      [
+        0,
+        3,
+        "compare"
+      ],
+      [
+        2,
+        3,
+        "action"
+      ]
+    ],
+    "invitation": "也许那个总想躲开的自己，曾经保护过你。要是只靠近半步，怎样才会觉得安心？"
+  },
+  "elemental": {
+    "name_cn": "四元素",
+    "grammar": "对照落牌与牌位的元素，看看意愿和感受、想法和资源如何配合。",
+    "nodes": [
+      {
+        "position": "Fire · Will",
+        "position_cn": "火 · 意志",
+        "role": "推动行动的愿望",
+        "weight": 1.5,
+        "element": "Fire",
+        "focus": "意愿如何被这张牌压住或点亮"
+      },
+      {
+        "position": "Water · Feeling",
+        "position_cn": "水 · 情感",
+        "role": "需要照看的感受",
+        "weight": 1,
+        "element": "Water",
+        "focus": "感受需要怎样的快慢"
+      },
+      {
+        "position": "Air · Mind",
+        "position_cn": "风 · 心智",
+        "role": "需要辨清的想法",
+        "weight": 1,
+        "element": "Air",
+        "focus": "反复思量有用到哪一步"
+      },
+      {
+        "position": "Earth · Matter",
+        "position_cn": "土 · 物质",
+        "role": "能调动的实际资源",
+        "weight": 1,
+        "element": "Earth",
+        "focus": "手中现有的东西，怎样才真正养人"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "tension"
+      ],
+      [
+        2,
+        3,
+        "tension"
+      ],
+      [
+        0,
+        2,
+        "support"
+      ],
+      [
+        1,
+        3,
+        "support"
+      ]
+    ],
+    "invitation": "想做的、感受到的、盘算过的和手头有的，哪两样最难凑到一起？"
+  },
+  "year_ahead": {
+    "name_cn": "四季流年",
+    "grammar": "四季看轻重缓急，提早安排过渡，不预告具体事件。",
+    "nodes": [
+      {
+        "position": "Spring",
+        "position_cn": "春 · 生",
+        "role": "春日可以开始的事",
+        "weight": 1.5,
+        "focus": "这一季适合把力气留给什么开端"
+      },
+      {
+        "position": "Summer",
+        "position_cn": "夏 · 长",
+        "role": "盛夏值得培育的事",
+        "weight": 1,
+        "focus": "暖起来时留意哪一样需要照料"
+      },
+      {
+        "position": "Autumn",
+        "position_cn": "秋 · 收",
+        "role": "秋日可以验收的成果",
+        "weight": 1,
+        "focus": "哪些可以收回来，哪些还得等"
+      },
+      {
+        "position": "Winter",
+        "position_cn": "冬 · 藏",
+        "role": "冬天需要保存的力气",
+        "weight": 1,
+        "focus": "该为下一轮存下什么"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        1,
+        2,
+        3
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "sequence"
+      ],
+      [
+        1,
+        2,
+        "sequence"
+      ],
+      [
+        2,
+        3,
+        "sequence"
+      ],
+      [
+        0,
+        2,
+        "compare"
+      ],
+      [
+        1,
+        3,
+        "compare"
+      ]
+    ],
+    "invitation": "春天播下的愿望，到了秋天也许会换一个模样。不妨给每个季节只留一件最想照料的事。"
+  },
+  "celtic_cross": {
+    "name_cn": "凯尔特十字",
+    "grammar": "中心看冲突，纵轴看根基与目标，横轴看时间，右侧四柱看自我和环境、担忧和有条件的结局。",
+    "nodes": [
+      {
+        "position": "Present",
+        "position_cn": "现状",
+        "role": "目前的重心",
+        "weight": 1.5,
+        "focus": "先松动一个把几件事捆成一件的前提"
+      },
+      {
+        "position": "Challenge",
+        "position_cn": "挑战",
+        "role": "横在面前的难题",
+        "weight": 1.5,
+        "focus": "沿用哪条旧标准会使事情更难"
+      },
+      {
+        "position": "Foundation",
+        "position_cn": "根基",
+        "role": "局面形成的根基",
+        "weight": 1,
+        "focus": "手里也许已有的积累如何辨认"
+      },
+      {
+        "position": "Recent Past",
+        "position_cn": "近过去",
+        "role": "近期带来的影响",
+        "weight": 1,
+        "focus": "哪些外来的声音可能还影响今天"
+      },
+      {
+        "position": "Crown",
+        "position_cn": "目标",
+        "role": "主动追求的目标",
+        "weight": 1.5,
+        "focus": "把想要的生活缩小到能过的一天"
+      },
+      {
+        "position": "Near Future",
+        "position_cn": "近未来",
+        "role": "即将出现的动向",
+        "weight": 1,
+        "focus": "这段时间里哪件事等一等反而看得清"
+      },
+      {
+        "position": "Self",
+        "position_cn": "自我",
+        "role": "自己能选择的姿态",
+        "weight": 1,
+        "focus": "自己真正能定的节奏"
+      },
+      {
+        "position": "Environment",
+        "position_cn": "环境",
+        "role": "无法单独改变的条件",
+        "weight": 1,
+        "focus": "分清旁人的规矩和自己的选择"
+      },
+      {
+        "position": "Hopes & Fears",
+        "position_cn": "希冀与惧",
+        "role": "希望与恐惧投下的影子",
+        "weight": 1,
+        "focus": "具体写出盼着的事与同时害怕的代价"
+      },
+      {
+        "position": "Outcome",
+        "position_cn": "结局",
+        "role": "条件延续时的结局",
+        "weight": 1.5,
+        "focus": "在所问时限内，出现什么迹象就算真有变化"
+      }
+    ],
+    "allow_reversed": true,
+    "axes": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        0,
+        4
+      ],
+      [
+        3,
+        0,
+        5
+      ],
+      [
+        6,
+        7,
+        8,
+        9
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        6,
+        5,
+        9
+      ],
+      [
+        1,
+        9
+      ]
+    ],
+    "edges": [
+      [
+        0,
+        1,
+        "tension"
+      ],
+      [
+        2,
+        0,
+        "support"
+      ],
+      [
+        0,
+        4,
+        "support"
+      ],
+      [
+        2,
+        4,
+        "compare"
+      ],
+      [
+        3,
+        0,
+        "sequence"
+      ],
+      [
+        0,
+        5,
+        "sequence"
+      ],
+      [
+        6,
+        7,
+        "tension"
+      ],
+      [
+        8,
+        9,
+        "compare"
+      ],
+      [
+        4,
+        9,
+        "compare"
+      ],
+      [
+        6,
+        5,
+        "action"
+      ],
+      [
+        5,
+        9,
+        "action"
+      ],
+      [
+        1,
+        9,
+        "tension"
+      ],
+      [
+        7,
+        8,
+        "support"
+      ]
+    ],
+    "invitation": "根基和目标之间，横着眼下的难处。把你能改变的事与环境的限制分开，担心的结局就不再是唯一的走向。"
+  }
+}

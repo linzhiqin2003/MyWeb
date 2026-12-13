@@ -1,19 +1,30 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { subtitlePages } from '../../three/atelier/storyScript.js'
+import OracleStage from './OracleStage.vue'
 import Icon from './AtelierIcons.vue'
 
 const s = inject('atelier')
-const sourceLabel = { ai: 'DeepSeek 解读', server_fallback: '服务器牌义解读', offline: '离线牌义解读' }
 const typedLength = ref(0)
 const dialogue = ref(null)
 const body = ref(null)
-let timer, observer, followText = true
+let timer,
+  observer,
+  followText = true
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const beat = computed(() => s.currentBeat)
-const fullText = computed(() => beat.value?.text || '')
+const page = ref(0)
+const pages = computed(() => subtitlePages(beat.value?.text || ''))
+const fullText = computed(() => pages.value[page.value] || '')
+const more = computed(() => page.value + 1 < pages.value.length)
+const waiting = computed(
+  () => s.result?.streaming && s.storyIndex === s.storyBeats.length - 1 && !more.value && !isTyping.value,
+)
 const displayed = computed(() => fullText.value.slice(0, typedLength.value))
 const isTyping = computed(() => Boolean(s.expanded && beat.value && typedLength.value < fullText.value.length))
-const isLast = computed(() => s.storyBeats.length > 0 && s.storyIndex >= s.storyBeats.length - 1)
+const isLast = computed(
+  () => !more.value && !s.result?.streaming && s.storyBeats.length > 0 && s.storyIndex >= s.storyBeats.length - 1,
+)
 function stopTimer() {
   clearTimeout(timer)
   s.setSpeaking(false)
@@ -24,7 +35,13 @@ function typeNext() {
   const text = fullText.value
   const i = typedLength.value
   const mark = text.startsWith('——', i) ? '——' : text[i]
-  const pause = '，、；'.includes(mark) ? 110 : '。！？'.includes(mark) ? 240 : mark === '——' || mark === '…' ? 180 : 0
+  const pause = '，、；'.includes(mark)
+    ? 110
+    : '。！？'.includes(mark)
+      ? 240
+      : mark === '——' || mark === '…'
+        ? 180
+        : 0
   typedLength.value += mark.length
   if (pause || !isTyping.value) s.setSpeaking(false)
   else s.setSpeaking(true)
@@ -48,6 +65,11 @@ function beginTyping() {
   resumeTyping()
 }
 
+function continueReading() {
+  s.asking = true
+  s.fullScroll = true
+}
+
 function advance() {
   if (!s.expanded || !beat.value) return
   if (isTyping.value) {
@@ -55,7 +77,8 @@ function advance() {
     stopTimer()
     return
   }
-  if (!isLast.value) s.stepStory(1)
+  if (more.value) page.value++
+  else if (!isLast.value) s.stepStory(1)
 }
 
 function onScroll({ target }) {
@@ -75,19 +98,29 @@ function onKey(e) {
   }
 }
 
-watch([() => s.expanded, beat], beginTyping, { immediate: true, flush: 'post' })
+watch(
+  () => beat.value?.id,
+  () => {
+    page.value = 0
+  },
+)
+watch([() => s.expanded, () => beat.value?.id, fullText, page], beginTyping, { immediate: true, flush: 'post' })
 watch([() => s.paused, () => s.fullScroll], resumeTyping)
-watch(dialogue, element => {
-  observer?.disconnect()
-  if (element) {
-    const paragraph = body.value.querySelector('p')
-    observer = new ResizeObserver(() => {
-      if (body.value && followText && isTyping.value) body.value.scrollTop = body.value.scrollHeight
-    })
-    observer.observe(paragraph)
-    observer.observe(element)
-  }
-}, { flush: 'post' })
+watch(
+  dialogue,
+  (element) => {
+    observer?.disconnect()
+    if (element) {
+      const paragraph = body.value.querySelector('p')
+      observer = new ResizeObserver(() => {
+        if (body.value && followText && isTyping.value) body.value.scrollTop = body.value.scrollHeight
+      })
+      observer.observe(paragraph)
+      observer.observe(element)
+    }
+  },
+  { flush: 'post' },
+)
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   document.addEventListener('visibilitychange', resumeTyping)
@@ -112,6 +145,9 @@ onBeforeUnmount(() => {
       v-if="s.result && s.expanded && beat"
       ref="dialogue"
       class="at-dialogue"
+      :data-beat="beat.kind"
+      :data-linked="beat.card_indices?.join(',')"
+      :inert="s.fullScroll"
       :class="{ 'at-finale': isLast && !isTyping }"
       aria-label="塔罗师解读字幕"
       @click="advance"
@@ -126,13 +162,22 @@ onBeforeUnmount(() => {
             <small v-if="beat.cardLabel" :class="{ reverse: beat.reversed }">{{ beat.cardLabel }}</small>
           </div>
           <div class="at-dialogue-meta" @click.stop>
-            <label class="at-beat-choice">
-              {{ s.storyIndex + 1 }} / {{ s.storyBeats.length }} ﹀
-              <select aria-label="选择解读情节" :value="s.storyIndex" @change="s.jumpStory(Number($event.target.value))">
-                <option v-for="(item, i) in s.storyBeats" :key="item.id" :value="i">{{ i + 1 }} · {{ item.badge }}</option>
+            <label class="at-beat-choice" :class="{ always: s.storyBeats.length > 7 }">
+              <span>{{ s.storyIndex + 1 }} / {{ s.storyBeats.length }}</span
+              ><Icon name="chevron" :size="13" />
+              <select
+                aria-label="选择解读情节"
+                :value="s.storyIndex"
+                @change="s.jumpStory(Number($event.target.value))"
+              >
+                <option v-for="(item, i) in s.storyBeats" :key="item.id" :value="i">
+                  {{ i + 1 }} · {{ item.badge }}
+                </option>
               </select>
             </label>
-            <span class="at-dialogue-step">{{ s.storyIndex + 1 }} / {{ s.storyBeats.length }}</span>
+            <span v-if="s.storyBeats.length <= 7" class="at-dialogue-step"
+              >{{ s.storyIndex + 1 }} / {{ s.storyBeats.length }}</span
+            >
             <button class="at-dialogue-close" aria-label="收起字幕赏牌" @click="s.closeStory">
               <Icon name="close" :size="15" />
             </button>
@@ -144,7 +189,7 @@ onBeforeUnmount(() => {
         </div>
 
         <footer class="at-dialogue-foot" @click.stop>
-          <div class="at-dialogue-pips" role="group" aria-label="情节进度">
+          <div v-if="s.storyBeats.length <= 7" class="at-dialogue-pips" role="group" aria-label="情节进度">
             <button
               v-for="(item, idx) in s.storyBeats"
               :key="item.id"
@@ -157,16 +202,43 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="at-dialogue-controls">
-            <button v-if="s.storyIndex > 0 && (!isLast || isTyping)" class="at-d-btn at-d-prev" @click="s.stepStory(-1)">上一句</button>
-            <button v-if="!isLast || isTyping" class="at-subtitle-cue" :class="{ ready: !isTyping }" @click="advance">
+            <button class="at-d-btn" @click="s.fullScroll = true">全文</button>
+            <button
+              v-if="s.storyIndex > 0 && (!isLast || isTyping)"
+              class="at-d-btn at-d-prev"
+              @click="s.stepStory(-1)"
+            >
+              上一句
+            </button>
+            <small v-if="waiting" role="status">正在续写…</small>
+            <button
+              v-else-if="!isLast || isTyping"
+              class="at-subtitle-cue"
+              :class="{ ready: !isTyping }"
+              @click="advance"
+            >
               <span class="at-cue-desktop">按空格或点击继续</span>
               <span class="at-cue-touch">轻触继续</span>
               <Icon name="chevron" :size="13" />
             </button>
             <template v-else>
-              <button class="at-d-btn" @click="s.fullScroll = true">全文</button>
               <button class="at-d-btn" @click="s.replayStory">重播</button>
-              <button v-if="s.station !== 'daily'" class="at-d-btn" @click="s.restart">再问一次</button>
+              <button
+                v-if="s.result.schema_version === 3 && s.result.reading_id && !s.result.support?.crisis"
+                class="at-d-btn"
+                @click="continueReading"
+              >
+                {{
+                  s.result.sensitive || s.result.clarifier || s.result.mode === 'daily' ? '烛下续谈' : '续问与补牌'
+                }}
+              </button>
+              <button
+                v-else-if="s.station !== 'daily' && !s.result.support?.crisis"
+                class="at-d-btn"
+                @click="s.restart"
+              >
+                再问一次
+              </button>
               <button class="at-d-btn primary ready" @click="s.go('overview')">
                 离席 <Icon name="chevron" :size="14" />
               </button>
@@ -177,38 +249,5 @@ onBeforeUnmount(() => {
     </section>
   </Transition>
 
-  <!-- On-demand full reading parchment modal (only when user clicks 全文) -->
-  <div v-if="s.result && s.fullScroll" class="at-scrim at-modal-wrap" @click.self="s.fullScroll = false">
-    <article class="at-panel at-full-scroll" role="dialog" aria-modal="true" aria-label="神谕全文">
-      <header class="at-row">
-        <h2>{{ s.result.spreadNameCn }}</h2>
-        <button class="at-icon" aria-label="关闭全文" @click="s.fullScroll = false"><Icon name="close" /></button>
-      </header>
-      <div class="at-scroll">
-        <small v-if="sourceLabel[s.result.source]">{{ sourceLabel[s.result.source] }}</small>
-        <p class="at-muted">{{ s.result.question }}</p>
-        <h3 v-if="s.verdict || s.tone">{{ s.verdict || s.tone }}</h3>
-        <p v-if="s.result.opening && s.result.opening !== s.result.summary">{{ s.result.opening }}</p>
-        <p v-if="s.result.summary" class="at-gold">{{ s.result.summary }}</p>
-        <template v-if="s.result.schema === 2">
-          <p v-for="line in s.result.beats" :key="line.cardIndex">{{ line.text }}</p>
-          <p v-if="s.result.synthesis">{{ s.result.synthesis }}</p>
-        </template>
-        <p v-else>{{ s.result.interpretation }}</p>
-        <h3 v-if="s.result.advice">临别建议</h3>
-        <p>{{ s.result.advice }}</p>
-        <details v-for="({ card, reversed }, i) in s.drawn" :key="i">
-          <summary>{{ s.result.cards[i]?.position_cn }}　{{ card.name_cn || card.name }} <small :class="{ reverse: reversed }">{{ reversed ? '逆位' : '正位' }}</small></summary>
-          <p>{{ (reversed ? card.meanings_shadow : card.meanings_light)?.join('。') }}</p>
-        </details>
-      </div>
-      <footer class="at-row at-scroll-foot">
-        <div class="at-scroll-exports">
-          <button class="at-d-btn" :disabled="s.exporting" @click="s.download('png')"><Icon name="download" :size="15" /> 保存长图</button>
-          <button class="at-d-btn" :disabled="s.exporting" @click="s.download('txt')"><Icon name="download" :size="15" /> 保存文本</button>
-        </div>
-        <button class="at-d-btn primary ready" @click="s.fullScroll = false">回到情节</button>
-      </footer>
-    </article>
-  </div>
+  <OracleStage v-if="s.result && s.fullScroll" />
 </template>

@@ -13,3 +13,4 @@ yfinance>=0.2.36
 django-allauth[socialaccount]>=65.0,<66
 google-auth>=2.27,<3
 cryptography>=42,<47
+httpx==0.29.0
