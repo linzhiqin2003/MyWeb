@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { journalHit, journalSize, journalTexture, paintJournal } from './journalPainter.js'
+import { journalFontSamples, journalHit, journalSize, journalTexture, paintJournal } from './journalPainter.js'
 import { bindJournalShaders } from './journalShaders.js'
 
 const COLUMNS = 21, ROWS = 9
@@ -64,15 +64,15 @@ export function createJournalBook(mesh, { audio, maxAniso = 1, reduced = { match
   const geometry = mesh.geometry = mergeJournalLeaf(original)
   const material = mesh.material = chart.clone()
   material.side = T.DoubleSide
-  material.roughness = 0.73
+  material.roughness = 0.74
   material.bumpMap = paperBump()
-  material.bumpScale = 0.042
+  material.bumpScale = 0.052
   const p = geometry.attributes.position
   const offset = original.attributes.position.count
   const top = new T.Vector3().fromBufferAttribute(p, offset)
   const up = top.sub(new T.Vector3().fromBufferAttribute(p, offset + COLUMNS * (ROWS - 1))).normalize()
   const u = bindJournalShaders(material, new T.Vector3(1, 0, 0).cross(up))
-  const images = new Map()
+  const images = new Map(), fontSlices = new Set()
   let state, buffers, size = journalSize(false, 'high'), dirty = false, disposed = false
   let turn = 0, reveal = 0, fade = 0, delay = 0, revealFrom = 0
 
@@ -91,6 +91,25 @@ export function createJournalBook(mesh, { audio, maxAniso = 1, reduced = { match
     buffers[1].image.getContext('2d').drawImage(buffers[0].image, 0, 0)
     u.uSpread.value = buffers[0]
     u.uPrevious.value = buffers[1]
+  }
+
+  function loadFonts(next) {
+    if (!document.fonts?.load) return
+    const pending = []
+    for (const [spec, sample] of journalFontSamples(next)) {
+      if (!sample) continue
+      const chars = Array.from(new Set(Array.from(sample))).join('')
+      const key = spec + '|' + chars
+      if (fontSlices.has(key)) continue
+      fontSlices.add(key)
+      if (!document.fonts.check(spec, chars)) pending.push(document.fonts.load(spec, chars))
+    }
+    if (!pending.length) return
+    Promise.allSettled(pending).then(results => {
+      if (state && !disposed && results.some(r => r.status === 'fulfilled' && r.value?.length)) {
+        dirty = true
+      }
+    })
   }
 
   function loadThumbnails() {
@@ -162,6 +181,7 @@ export function createJournalBook(mesh, { audio, maxAniso = 1, reduced = { match
     }
     if (changed) {
       loadThumbnails()
+      loadFonts(next)
       if (!buffers) allocate()
       else {
         if (move) {

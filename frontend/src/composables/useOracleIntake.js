@@ -3,15 +3,39 @@ import tarotApi from '../api/tarot.js'
 import { boundary, offlineIntake, reasonFor, silentNote } from '../three/atelier/intake.js'
 import { recommendSpread } from '../three/atelier/spreadRecommend.js'
 
+const PONDER_LINES = [
+  '先别急着抽牌，让我把这句话听进烛光里。',
+  '话里有两层牵挂，我替你理清最该问的那一处。',
+  '烛火快定下来了，再给我一息。',
+]
+
 // One request belongs to one draft. Changing the draft, browsing or leaving invalidates it.
 export function useOracleIntake(s, phase, select) {
   let request
+  let timers = []
+  function clearTimers() {
+    for (const id of timers) clearTimeout(id)
+    timers = []
+  }
+  function startPonder() {
+    clearTimers()
+    s.intakeWhisper = PONDER_LINES[0]
+    timers.push(setTimeout(() => { if (s.intakePending) s.intakeWhisper = PONDER_LINES[1] }, 1050))
+    timers.push(setTimeout(() => { if (s.intakePending) s.intakeWhisper = PONDER_LINES[2] }, 2450))
+  }
   function reset() {
+    clearTimers()
     request?.abort()
     request = null
     s.intakePending = false
+    s.intakeWhisper = ''
     s.framing = null
     s.silent = false
+  }
+  function cancelIntake() {
+    if (!s.intakePending || s.phase !== 'listen') return
+    reset()
+    s.notice = ''
   }
   function editQuestion() {
     reset()
@@ -63,6 +87,8 @@ export function useOracleIntake(s, phase, select) {
       // Show help at once, even on a slow or disconnected network.
       s.framing = { ...local, crisis: true }
       phase('frame')
+    } else {
+      startPonder()
     }
     let plan = local
     try {
@@ -80,8 +106,10 @@ export function useOracleIntake(s, phase, select) {
       // The shared local plan still offers the same exit and safety choices.
     }
     if (request !== controller) return
+    clearTimers()
     request = null
     s.intakePending = false
+    s.intakeWhisper = ''
     if (crisis) return
     if (!plan.needs_clarification) return advance(question, plan.recommended_spread)
     s.framing = plan
@@ -89,6 +117,7 @@ export function useOracleIntake(s, phase, select) {
     phase('frame')
   }
 
-  Object.assign(s, { editQuestion, submitQuestion, adoptQuestion, contemplate })
+  s.intakeWhisper = ''
+  Object.assign(s, { editQuestion, cancelIntake, submitQuestion, adoptQuestion, contemplate })
   return reset
 }

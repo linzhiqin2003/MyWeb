@@ -59,7 +59,7 @@ export function useTarotAtelier(props, root, canvas) {
   const s = reactive({
     station: props.initialStation, ready: false, stage: 'loading', fallback: false,
     bgmState: 'locked', cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'listen', allow: true,
-    indexOpen: false, positionHint: '', composing: false, silent: false, framing: null, intakePending: false,
+    indexOpen: false, positionHint: '', composing: false, silent: false, framing: null, intakePending: false, intakeWhisper: '',
     inVeil: computed(() => s.station === 'ritual' ? ['listen', 'frame', 'select'].includes(s.phase)
       : s.station === 'yesno' && !s.drawn.length),
     cards: [], spreads: [], spread: null, drawn: [], daily: null, selected: null,
@@ -73,6 +73,7 @@ export function useTarotAtelier(props, root, canvas) {
     activeTitle: computed(() => s.hover === 'master' ? '塔罗师 LZQ' : names[s.hover] || '林间观星阁'),
     whisper: computed(() => {
       if (s.notice) return s.notice
+      if (s.station === 'ritual' && s.phase === 'listen' && s.intakePending && s.intakeWhisper) return s.intakeWhisper
       if (s.busy && s.station === 'daily') return '让它穿过这一圈晨昏。'
       if (s.busy && s.station === 'yesno') return '听听两边的余音。'
       if (s.busy) return '烛火静了下来。'
@@ -665,6 +666,7 @@ export function useTarotAtelier(props, root, canvas) {
     if (e.key !== 'Escape') return
     if (s.menu) s.menu = false
     else if (s.indexOpen) s.indexOpen = false
+    else if (s.phase === 'listen' && s.intakePending) s.cancelIntake()
     else if (s.fullScroll) s.fullScroll = false
     else if (s.clarifying) go('overview')
     else if (s.expanded) closeStory()
@@ -714,6 +716,10 @@ export function useTarotAtelier(props, root, canvas) {
     if (!s.paused && prefetch?.expired) timeout(prefetch)
   }
   watch(() => s.continuation === 'followup', value => engine?.attend(value))
+  watch(() => s.station === 'ritual' && s.phase === 'listen' && s.intakePending, value => {
+    director?.duck('intake', value)
+    engine?.setPondering(value, !value && s.phase === 'frame' ? 'frame' : '')
+  })
   watch(() => s.phase === 'invoke', value => director?.duck('invoke', value))
   watch(() => s.phase === 'shuffle', value => director?.duck('shuffle', value))
   watch(() => s.expanded, value => director?.duck('reading', value))

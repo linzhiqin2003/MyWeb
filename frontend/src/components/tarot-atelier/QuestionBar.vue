@@ -6,6 +6,7 @@ const s = inject('atelier')
 const props = defineProps({ ritual: Boolean })
 const selecting = computed(() => props.ritual && s.phase === 'select')
 const framing = computed(() => props.ritual && s.phase === 'frame' && s.framing)
+const pondering = computed(() => props.ritual && s.phase === 'listen' && s.intakePending)
 const input = ref(null)
 const note = ref(null)
 
@@ -17,10 +18,12 @@ function submit(event, browse = false) {
 }
 
 watch(
-  () => s.phase,
-  (next, previous) => {
+  [() => s.phase, pondering],
+  ([next, waiting], [previous, wasWaiting]) => {
     if (next === 'frame') note.value?.focus({ preventScroll: true })
-    if (next === 'listen' && ['select', 'frame'].includes(previous)) input.value?.focus({ preventScroll: true })
+    if (next === 'listen' && !waiting && (['select', 'frame'].includes(previous) || wasWaiting)) {
+      input.value?.focus({ preventScroll: true })
+    }
   },
   { flush: 'post' },
 )
@@ -29,14 +32,16 @@ watch(
 <template>
   <section
     class="at-veil"
-    :class="{ 'at-framing': framing, 'at-urgent': framing?.crisis, 'at-long-note': s.notice.length > 31 }"
-    :aria-label="selecting ? '立阵' : framing ? '轻梳理' : '倾听'"
+    :class="{ 'at-framing': framing, 'at-pondering': pondering, 'at-urgent': framing?.crisis, 'at-long-note': !pondering && s.notice.length > 31 }"
+    :aria-label="selecting ? '立阵' : framing ? '轻梳理' : pondering ? '凝神听问' : '倾听'"
   >
     <div class="at-veil-inner">
       <header class="at-listen">
         <span class="at-dialogue-speaker"><Icon name="star" :size="14" /><strong>塔罗师 LZQ</strong></span>
         <span class="at-dialogue-sep" aria-hidden="true" />
-        <p ref="note" :role="framing?.crisis ? 'alert' : 'status'" tabindex="-1">{{ s.whisper }}</p>
+        <p ref="note" :key="s.whisper" class="at-listen-text" :role="framing?.crisis ? 'alert' : 'status'" tabindex="-1">
+          {{ s.whisper }}
+        </p>
       </header>
       <slot v-if="selecting" />
       <template v-else-if="framing">
@@ -49,6 +54,15 @@ watch(
         <footer class="at-veil-actions">
           <button class="at-d-btn" @click="s.editQuestion">修改问题</button>
           <button v-if="!framing.crisis" class="at-d-btn primary" @click="s.adoptQuestion()">就按原话立阵</button>
+        </footer>
+      </template>
+      <template v-else-if="pondering">
+        <div class="at-ponder" role="status" aria-live="polite" aria-busy="true">
+          <p class="at-ponder-quote">「{{ s.question.trim() }}」</p>
+          <span class="at-ponder-rail" aria-hidden="true"><i /></span>
+        </div>
+        <footer class="at-veil-actions">
+          <button class="at-d-btn primary" @click="s.cancelIntake">改写问题</button>
         </footer>
       </template>
       <template v-else>

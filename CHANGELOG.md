@@ -5,6 +5,8 @@
 ### Added — ARCANA「星象启示」B+C 档 3D 过场演出与「烛下手记」3D 书页渲染
 - **AI 等待期「星象启示」B+C 档 3D 过场与流式承接**：新增 `invocationScript.js`、`invocationEffects.js`、`InvocationCinema.vue`；常规牌阵运行 B 档三幕演出（守烛静焰、群牌升空 14–29 cm、三重黄铜星盘、真实牌间关系金丝、双螺旋星尘、LZQ 镜片闪光与落牌金色冲击波），凯尔特十字与 ≥3 张全大阿卡纳自动升级 C 档「星穹大典」（立体天球仪与星冠金弧）；后端 `narrator.py` 仅在初始 `diagnostics` NDJSON 包附带 `invocation.links`（不改规范文档与签名）；补齐 Living Hold 星辰悬停、首句就绪 160 ms「略过 ›」、稳定段落标签、独立 1.2 秒减少动态溶解与四处伴随演出（补牌、是非天平、每日浑天仪合相、烛下续谈）。
 - **「烛下手记」直接渲染到 3D 弯曲书页**：移除右侧深色悬浮框，零新增 GLB 字节复用 `station-lectern.glb` 现有 `Codex` 曲面书页与 UV，新增 `journalBook3D.js`、`journalShaders.js`、`journalPainter.js`、`journalFraming.js`、`useJournalReader.js`、`JournalControls.vue`、`JournalFolio.vue`；支持左页目录/右页微缩牌阵正文渲染、0 新增绘制调用的物理 3D 卷页翻书与羊皮纸翻页声、Shader 悬停晕染（0 空闲纹理上传）、离席自动淡去隐私恢复拉丁星图、手机端单页近景镜头（390px 约 352px 宽、320px 约 283px 宽）以及手记直达「重温星象」零 AI 消耗重演。
+- **「听问 · 凝神」提问等待过场动画**：填完问题等待模型生成追问期间，新增 LZQ 点头合目沉思 → 镜片微闪、绿绒十二宫星阵唤醒与问句金涟漪、7 支烛火静焰、牌堆呼吸微浮、柔推镜头、三拍递进低语、古金穿梭细线及「改写问题」随时退回，追问卡片交错渐入；危机/医疗安全提示保持即时优先不被遮盖。
+- **「烛下手记」神秘手写占卜字体与羊皮纸烛光融合**：将书页字体从工整黑体/宋体升级为 `Ma Shan Zheng`（毛笔标题/印章）+ `Long Cang`（手写行楷问句与寄语）+ `LXGW WenKai TC`（文楷正文）+ `Cormorant Garamond`（复古衬线日期），按需加载当前页字形切片并保留楷体兜底；墨迹改用 `multiply` 渗入纸纹 + 线性空间 PBR 纸纤维透纹、哑光墨层与鎏金星纹烛光反射，微缩牌面叠加羊皮纸暖釉融入书页。
 - **独立域名与默念模式修正**：上线 `tarot.lzqqq.org` 独立域名（Let's Encrypt 证书、`www.lzqqq.org/tarot*` 301 跳转与宿主感知路由），修正默念模式空泛结语与残留「来信」措辞。
 
 ### Added & Improved — ARCANA 塔罗占卜师 v3 规则重构、抽牌前梳理与 3D 场景精修

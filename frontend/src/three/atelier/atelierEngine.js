@@ -172,6 +172,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   })
   let companionId = 0
   let invocation = null, invoked = false, attention = -1, waiting = -1, clarification = null
+  let pondering = -1, ponderGlint = false, ponderTone = false
   let afterglow = -1, doubleRing = false, minSide = Infinity, minBottom = Infinity
   let lastFanTop = 0, shuffleFrame = 0
   let linkedCard = -1, spreads = [], hoverStation = '', lastBrass = -Infinity
@@ -307,6 +308,30 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       attention += dt
       fx.swell += .06*Math.min(1,attention/.21)*Math.exp(-Math.max(0,attention-.5))
     }
+    if (pondering >= 0) {
+      const prev = pondering
+      pondering += dt
+      const env = still ? 1 : Math.min(1, pondering / 0.45)
+      fx.draw = Math.max(fx.draw, env)
+      fx.intensity = Math.max(fx.intensity, env * (still ? 0.36 : 0.44 + 0.16 * Math.sin(pondering * 2.4)))
+      fx.sync = Math.max(fx.sync, still ? 0.6 : env * 0.72)
+      fx.swell += env * (still ? 0.08 : 0.22 + 0.06 * Math.sin(pondering * 2.1))
+      fx.curl = Math.max(fx.curl, still ? 0 : env * 0.74)
+      fx.rotation = still ? 0 : -pondering * 0.32
+      if (fx.ripple < 0 && !still && pondering < 0.78) {
+        fx.ripple = pondering / 0.78
+        fx.double = false
+      }
+      if (!still && !ponderTone && prev < 0.16 && pondering >= 0.16) {
+        ponderTone = true
+        audio.playUndertone()
+      }
+      if (!still && !ponderGlint && prev < 0.85 && pondering >= 0.85) {
+        ponderGlint = true
+        master?.triggerGlassesGlint()
+        master?.setPose('think')
+      }
+    }
     if (waiting >= 0) {
       const last = waiting
       waiting += dt
@@ -353,13 +378,13 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     else if (waiting >= .8 || attention >= .24 || clarification) master.setLookTarget(live.mesh?.position || velvet)
     else if (reading) master.directGaze(dt, live.mesh?.position, deck.positionAt(linkedCard), camera.position, still)
     else if (listening()) {
-      const lookingDown = ceremony.phase === 'select' && nodDelay <= 0 && ceremony.time < 1.48
+      const lookingDown = pondering >= 0 ? pondering < 1.35 : ceremony.phase === 'select' && nodDelay <= 0 && ceremony.time < 1.48
       master.setLookTarget(lookingDown ? velvet : camera.position)
     }
     else if (hoverStation === 'master') master.setLookTarget(camera.position)
     else if (ceremony.phase === 'reveal' || glance > 0) master.setLookTarget(live.mesh?.position)
     else if (ceremony.phase !== 'shuffle') master.setLookTarget(live.hover)
-    const directed = reading || invocation || still || ceremony.phase === 'shuffle'
+    const directed = reading || invocation || still || ceremony.phase === 'shuffle' || pondering >= 0
     master.tick(dt, directed ? 0 : pointer.x, directed ? 0 : pointer.y, still)
     stations.tick(dt, still, governor.level === 'low', ceremony.fx, live)
     if (ceremony.phase === 'yesno' && answer && (stations.settling || stations.settled) && !answer.shown) {
@@ -419,6 +444,11 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     else audio.stop()
     invoked = false
     invocation = clarification = null
+    pondering = -1
+    ponderGlint = ponderTone = false
+    delete stats.intakeContemplating
+    deck?.setPondering(false)
+    rail.setPondering(false)
     afterglow = attention = waiting = -1
     delete stats.invocationAct
     delete stats.invocationMode
@@ -738,6 +768,34 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       attention = active ? 0 : -1
       if (active) master.triggerNod()
       master.setPose(active ? 'think' : 'guide')
+    },
+    setPondering(active, arrived = '') {
+      if (active) {
+        if (!listening()) return
+        pondering = 0
+        ponderGlint = ponderTone = false
+        stats.intakeContemplating = '1'
+        deck?.setPondering(true)
+        rail.setPondering(true)
+        stations.setDrama('divine')
+        master?.triggerNod()
+        master?.setPose('meditate')
+        return
+      }
+      if (pondering < 0) return
+      pondering = -1
+      ponderGlint = ponderTone = false
+      delete stats.intakeContemplating
+      deck?.setPondering(false)
+      rail.setPondering(false)
+      if (!listening()) return
+      stations.setDrama('ritual')
+      master?.setPose('guide')
+      if (arrived === 'frame') {
+        master?.triggerNod()
+        if (!reduced.matches) master?.triggerGlassesGlint()
+        audio.playHoverTick()
+      }
     },
     startConjunction(id) {
       companionId = id

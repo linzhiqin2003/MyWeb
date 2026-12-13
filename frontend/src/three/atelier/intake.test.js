@@ -109,6 +109,41 @@ test('a reframe can be adopted once, kept in original wording, or edited', async
   assert.equal(calls.mock.callCount(), 3)
 })
 
+test('intake contemplation progresses through whispers and cancels cleanly preserving draft', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let deliver, signal
+  const { s } = intake(
+    t,
+    '最近总觉得心里不太踏实',
+    (q, abortSignal) =>
+      new Promise((resolve) => {
+        signal = abortSignal
+        deliver = () => resolve({ data: offlineIntake(q, spreads) })
+      }),
+  )
+  const task = s.submitQuestion()
+  assert.equal(s.intakePending, true)
+  const first = s.intakeWhisper
+  assert.ok(first.length > 6)
+  t.mock.timers.tick(1100)
+  const second = s.intakeWhisper
+  assert.notEqual(second, first)
+  t.mock.timers.tick(1500)
+  const third = s.intakeWhisper
+  assert.notEqual(third, second)
+  // User cancels mid-contemplation: aborts network, clears whispers, keeps draft intact.
+  s.cancelIntake()
+  assert.equal(signal.aborted, true)
+  assert.equal(s.intakePending, false)
+  assert.equal(s.intakeWhisper, '')
+  assert.equal(s.question, '最近总觉得心里不太踏实')
+  assert.equal(s.phase, 'listen')
+  deliver()
+  await task
+  assert.equal(s.phase, 'listen')
+  assert.equal(s.framing, null)
+})
+
 test('a slow intake is cancelled on edit and cannot replace the next draft', async (t) => {
   let deliver, signal
   const { s, calls } = intake(
@@ -144,6 +179,12 @@ test('a crisis shows help before the network returns and has no draw shortcut', 
       }),
   )
   const pending = s.submitQuestion(true)
+  assert.equal(s.phase, 'frame')
+  assert.equal(s.framing.crisis, true)
+  assert.equal(s.intakeWhisper, '')
+  assert.match(s.notice, /急救/)
+  // Cancelling intake during an active crisis frame must never wipe the crisis card.
+  s.cancelIntake()
   assert.equal(s.phase, 'frame')
   assert.equal(s.framing.crisis, true)
   assert.match(s.notice, /急救/)

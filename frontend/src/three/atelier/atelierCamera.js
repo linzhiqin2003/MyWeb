@@ -25,7 +25,7 @@ export function createAtelierCamera(camera, pointer) {
 
   let stationDeck, freeLook = false
   const frame = { fanTop: 0, side: 0, bottom: 0 }
-  let shotTime = 0, shotIndex = -1, finale = false
+  let shotTime = 0, shotIndex = -1, finale = false, pondering = false
   let fromX = 0, fromPush = 0, x = 0, push = 0
   let journal = null
 
@@ -78,11 +78,15 @@ export function createAtelierCamera(camera, pointer) {
       initialOffset = offset
       elapsed = direct ? 0.78 : 0
     }
+    const wasPreview = preview
     preview = selecting
     deck = cards
     width = w
     height = h
-    if (preview) x = push = 0
+    if (preview) {
+      x = 0
+      if (!wasPreview) push = 0
+    }
     solveStoryFrame(preview ? deck.previewBounds() : deck.storyBounds(w), w, h, dialogue, safe, solution)
     keys.clear()
   }
@@ -106,6 +110,10 @@ export function createAtelierCamera(camera, pointer) {
       // The return takes 520ms. Wait for the felt before moving closer.
       push = finale ? MathUtils.lerp(fromPush, 1, MathUtils.smootherstep(shotTime, 0.56, 1.72))
         : fromPush * (1 - MathUtils.smootherstep(shotTime, 0, 0.46))
+    } else {
+      x = 0
+      const targetPush = reduced || !pondering ? 0 : 0.24
+      push = reduced ? 0 : MathUtils.lerp(push, targetPush, dampAlpha(pondering ? 3.2 : 5.2, dt))
     }
     storyShot(storyEye[Number(width < 500)], x, push, goal, orientation)
     camera.position.lerpVectors(start, goal, a)
@@ -130,6 +138,7 @@ export function createAtelierCamera(camera, pointer) {
 
   function invoke(v, portrait) {
     journal = null
+    pondering = false
     if (invocation !== v) {
       start.copy(camera.position)
       fromRotation.copy(camera.quaternion)
@@ -184,6 +193,7 @@ export function createAtelierCamera(camera, pointer) {
   function focus(next, isMobile, wideSpread = dense) {
     invocation = null
     journal = null
+    pondering = false
     intro = freeLook = false
     deck = null
     x = push = 0
@@ -280,6 +290,7 @@ export function createAtelierCamera(camera, pointer) {
 
   return {
     tick, focus, establish, frameStory, frameJournal, invoke, setStoryBeat, setDialogueBounds, keys, frame,
+    setPondering(value) { pondering = Boolean(value) },
     setViewport(cards, w, h) {
       stationDeck = cards
       width = w

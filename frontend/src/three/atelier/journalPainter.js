@@ -6,9 +6,40 @@ import { CARD_HEIGHT, CARD_WIDTH, computeSpreadSlots } from './spreadLayout.js'
 // Leave 144 of each page's 1024 units clear on the spine side.
 const W = 2048, H = 1336, L = 474, R = 1570
 const ROW = 192, FIRST = 210
-const INK = '#301c12', BROWN = '#62381f', GOLD = '#966522', RED = '#862e26'
-const SONG = '"STSongti-SC-Regular", "Songti SC", "Noto Serif CJK SC", SimSun, serif'
-const HEI = '"STHeitiSC-Medium", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+const INK = 'rgba(54, 29, 15, 0.87)'
+const BROWN = 'rgba(104, 58, 28, 0.80)'
+const GOLD = '#b4802f'
+const GOLD_SOFT = 'rgba(154, 106, 40, 0.56)'
+const RED = 'rgba(140, 41, 29, 0.84)'
+const DISPLAY = '"Ma Shan Zheng", "Long Cang", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif'
+const HAND = '"Long Cang", "LXGW WenKai TC", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif'
+const PROSE = '"Cormorant Garamond", "LXGW WenKai TC", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "FangSong", "ZCOOL XiaoWei", serif'
+
+export function journalFontSamples(state) {
+  if (!state) return []
+  const display = ['占卜手记有些问题值得留给未来的自己去起一局倾向是不明确']
+  const hand = ['默念一问']
+  const prose = ['0123456789年月日第页上下续谈则补牌一张当你完成第一次占卜那一夜的牌与答案便会留在这本书里']
+  for (const entry of state.rows || []) {
+    if (entry.spreadNameCn) display.push(entry.spreadNameCn)
+    const info = journalText(entry)
+    hand.push(info.question)
+    prose.push(dateLabel(entry))
+  }
+  if (state.current) {
+    if (state.current.spreadNameCn) display.push(state.current.spreadNameCn)
+    const info = journalText(state.current)
+    if (info.verdict) display.push(info.verdict)
+    hand.push(info.question, info.closing)
+    prose.push(dateLabel(state.current, true), info.excerpt, info.marks)
+  }
+  return [
+    ['400 72px "Ma Shan Zheng"', display.join('')],
+    ['400 62px "Long Cang"', hand.join('')],
+    ['400 56px "LXGW WenKai TC"', prose.join('') + hand.join('')],
+    ['500 44px "Cormorant Garamond"', '0123456789'],
+  ]
+}
 
 export function journalSize(mobile, level) {
   return level === 'low' ? [1024, 668] : mobile ? [1536, 1002] : [W, H]
@@ -86,24 +117,44 @@ function star(c, x, y, r, color = GOLD) {
   c.restore()
 }
 
-function flourish(c, x, y, w) {
-  line(c, x - w, y, x - 42)
-  star(c, x, y, 24)
-  line(c, x + 42, y, x + w)
+function crescent(c, x, y, r, color = GOLD) {
+  c.save()
+  c.translate(x, y)
+  c.strokeStyle = color
+  c.lineWidth = 2.2
+  c.beginPath()
+  c.arc(0, 0, r, 0.35 * Math.PI, 1.65 * Math.PI)
+  c.arc(r * 0.42, 0, r * 0.82, 1.52 * Math.PI, 0.48 * Math.PI, true)
+  c.closePath()
+  c.fillStyle = color
+  c.fill()
+  c.restore()
 }
 
-function text(c, value, x, y, size, color = INK, align = 'center', width = 800, face = SONG) {
-  c.font = '500 ' + size + 'px ' + face
+function flourish(c, x, y, w) {
+  line(c, x - w, y, x - 46, GOLD, 2)
+  star(c, x, y, 24, GOLD)
+  line(c, x + 46, y, x + w, GOLD, 2)
+}
+
+function text(c, value, x, y, size, color = INK, align = 'center', width = 800, face = PROSE, blend = 'multiply') {
+  c.save()
+  if (blend) c.globalCompositeOperation = blend
+  c.font = '400 ' + size + 'px ' + face
   c.fillStyle = color
+  c.shadowColor = blend === 'multiply' ? 'rgba(98, 48, 16, 0.24)' : 'transparent'
+  c.shadowBlur = blend === 'multiply' ? 2.6 : 0
+  c.shadowOffsetY = blend === 'multiply' ? 0.6 : 0
   c.textAlign = align
   c.fillText(value, x, y, width)
+  c.restore()
 }
 
 // Measure complete lines, including proportional digits and punctuation.
 // Preserve code points when wrapping or reserving the final ellipsis.
-function prose(c, value, x, y, size, width, lines, leading, color = INK, centered = false) {
+function prose(c, value, x, y, size, width, lines, leading, color = INK, centered = false, face = PROSE) {
   const chars = Array.from(String(value || '').replace(/\s+/g, ' ').trim())
-  c.font = '500 ' + size + 'px ' + SONG
+  c.font = '400 ' + size + 'px ' + face
   let i = 0
   for (let row = 0; row < lines && i < chars.length; row++) {
     let part = ''
@@ -116,51 +167,62 @@ function prose(c, value, x, y, size, width, lines, leading, color = INK, centere
       part = Array.from(part).slice(0, -1).join('')
       i--
     }
-    text(c, part, x, y + leading * row, size, color, centered ? 'center' : 'left', width)
+    text(c, part, x, y + leading * row, size, color, centered ? 'center' : 'left', width, face)
   }
 }
 
 function paper(c, vellum) {
-  c.fillStyle = '#f5d59e'
+  c.fillStyle = '#f2cf93'
   c.fillRect(0, 0, W, H)
   if (vellum?.width) {
-    c.globalAlpha = 0.48
+    c.globalAlpha = 0.56
     c.drawImage(vellum, 0, 0, W, H)
     c.globalAlpha = 1
   }
   const edge = c.createLinearGradient(0, 0, W, 0)
   for (const u of [0, 0.5, 1]) {
-    if (u > 0) edge.addColorStop(u - 0.09, '#763a0900')
-    edge.addColorStop(u, '#763a0966')
-    if (u < 1) edge.addColorStop(u + 0.09, '#763a0900')
+    if (u > 0) edge.addColorStop(u - 0.1, '#6f340800')
+    edge.addColorStop(u, u === 0.5 ? '#5b280582' : '#6c34086b')
+    if (u < 1) edge.addColorStop(u + 0.1, '#6f340800')
   }
   c.fillStyle = edge
   c.fillRect(0, 0, W, H)
+  const vertical = c.createLinearGradient(0, 0, 0, H)
+  vertical.addColorStop(0, '#6e370a4a')
+  vertical.addColorStop(0.11, '#6e370a00')
+  vertical.addColorStop(0.89, '#6e370a00')
+  vertical.addColorStop(1, '#6e370a52')
+  c.fillStyle = vertical
+  c.fillRect(0, 0, W, H)
   for (const x of [38, 1120]) {
-    c.strokeStyle = '#92632a85'
-    c.lineWidth = 2
+    c.strokeStyle = GOLD_SOFT
+    c.lineWidth = 2.2
     c.strokeRect(x, 36, 890, H - 72)
+    c.strokeStyle = 'rgba(146, 99, 42, 0.34)'
+    c.lineWidth = 1.2
+    c.strokeRect(x + 9, 45, 872, H - 90)
     for (const xx of [x, x + 890]) {
-      for (const yy of [36, H - 36]) star(c, xx, yy, 16)
+      for (const yy of [36, H - 36]) star(c, xx, yy, 16, GOLD)
     }
+    crescent(c, x + 445, 36, 11, GOLD)
   }
 }
 
 function directory(c, state) {
-  text(c, '占 卜 手 记', L, 119, 72, INK, 'center', 700, HEI)
+  text(c, '占 卜 手 记', L, 118, 86, INK, 'center', 720, DISPLAY)
   flourish(c, L, 189, 340)
   state.rows.forEach((entry, i) => {
     const y = FIRST + ROW * i
     const active = state.start + i === state.index
-    if (active) star(c, 97, y + 93, 35)
-    text(c, dateLabel(entry), 144, y + 55, 43, BROWN, 'left', 266)
-    prose(c, entry.spreadNameCn, 436, y + 55, 43, 440, 1, 0, BROWN)
-    prose(c, journalText(entry).question, 144, y + 128, 57, 732, 1, 0)
-    line(c, active ? 80 : 144, y + ROW - 7, 871, active ? GOLD : '#84562b61', active ? 4 : 2)
+    if (active) star(c, 96, y + 96, 34, GOLD)
+    text(c, dateLabel(entry), 144, y + 54, 44, BROWN, 'left', 266, PROSE)
+    prose(c, entry.spreadNameCn, 434, y + 54, 44, 442, 1, 0, BROWN, false, PROSE)
+    prose(c, journalText(entry).question, 144, y + 128, 60, 732, 1, 0, INK, false, HAND)
+    line(c, active ? 80 : 144, y + ROW - 7, 871, active ? GOLD : 'rgba(132, 86, 43, 0.34)', active ? 3.5 : 1.8)
   })
-  text(c, '第 ' + (state.page + 1) + ' / ' + state.pages + ' 页', L, 1232, 46, BROWN)
-  if (state.page) text(c, '‹ 上页', 187, 1232, 49, BROWN)
-  if (state.page + 1 < state.pages) text(c, '下页 ›', 764, 1232, 49, BROWN)
+  text(c, '第 ' + (state.page + 1) + ' / ' + state.pages + ' 页', L, 1232, 46, BROWN, 'center', 340, PROSE)
+  if (state.page) text(c, '‹ 上页', 187, 1232, 48, BROWN, 'center', 220, PROSE)
+  if (state.page + 1 < state.pages) text(c, '下页 ›', 764, 1232, 48, BROWN, 'center', 220, PROSE)
 }
 
 function miniature(c, entry, spread, images) {
@@ -188,17 +250,28 @@ function miniature(c, entry, spread, images) {
     c.translate(R + ratio * (x - (x0 + x1) / 2), 508 + ratio * (z - (y0 + y1) / 2))
     c.rotate(-rotY + (card.reversed ? Math.PI : 0))
     c.translate(-w / 2, -h / 2)
-    c.fillStyle = '#482411'
+    c.fillStyle = 'rgba(72, 36, 15, 0.34)'
+    c.fillRect(-2, 2, w + 7, h + 7)
+    c.fillStyle = '#522c14'
     c.fillRect(-4, -4, w + 8, h + 8)
-    c.fillStyle = '#efce88'
+    c.fillStyle = '#e5be74'
     c.fillRect(0, 0, w, h)
     const img = images.get(card.img)
-    if (img?.naturalWidth) c.drawImage(img, 3, 3, w - 6, h - 6)
-    else {
+    if (img?.naturalWidth) {
+      c.drawImage(img, 3, 3, w - 6, h - 6)
+      // Gently glaze the miniature plate so it absorbs the same candlelit parchment warmth.
+      c.globalCompositeOperation = 'multiply'
+      c.fillStyle = 'rgba(244, 214, 158, 0.30)'
+      c.fillRect(3, 3, w - 6, h - 6)
+      c.globalCompositeOperation = 'source-over'
+      c.strokeStyle = 'rgba(130, 84, 32, 0.45)'
+      c.lineWidth = 1.6
+      c.strokeRect(3, 3, w - 6, h - 6)
+    } else {
       c.fillStyle = '#47352b'
       c.fillRect(3, 3, w - 6, h - 6)
       star(c, w / 2, h * 0.38, w * 0.32, '#f5cc80')
-      text(c, card.name_cn || index + 1, w / 2, h * 0.77, w * 0.24, '#f5cc80', 'center', w * 0.86)
+      text(c, card.name_cn || index + 1, w / 2, h * 0.77, w * 0.26, '#f5cc80', 'center', w * 0.86, HAND, 'source-over')
     }
     c.restore()
   }
@@ -207,34 +280,35 @@ function miniature(c, entry, spread, images) {
 function detail(c, entry, spread, images) {
   const { question, excerpt, closing, verdict, marks } = journalText(entry)
   const mid = R - (verdict ? 62 : 0)
-  text(c, dateLabel(entry, true), mid, 94, 44, BROWN)
-  text(c, entry.spreadNameCn || '占卜手记', mid, 161, 55, INK, 'center', 610, HEI)
+  text(c, dateLabel(entry, true), mid, 92, 44, BROWN, 'center', 610, PROSE)
+  text(c, entry.spreadNameCn || '占卜手记', mid, 162, 66, INK, 'center', 620, DISPLAY)
   if (verdict) {
     c.save()
+    c.globalCompositeOperation = 'multiply'
     c.translate(1887, 133)
     c.rotate(-0.08)
     c.strokeStyle = RED
-    c.lineWidth = 6
+    c.lineWidth = 5.5
     c.strokeRect(-74, -74, 148, 148)
     c.lineWidth = 2
     c.strokeRect(-65, -65, 130, 130)
-    text(c, verdict, 0, 0, verdict.length === 1 ? 85 : 51, RED, 'center', 121, HEI)
+    text(c, verdict, 0, 2, verdict.length === 1 ? 92 : 56, RED, 'center', 124, DISPLAY)
     c.restore()
   }
   const two = Array.from(question).length > 12
-  prose(c, question, R, two ? 233 : 259, 63, 792, 2, 71, INK, true)
+  prose(c, question, R, two ? 232 : 258, 72, 796, 2, 72, INK, true, HAND)
   miniature(c, entry, spread, images)
-  prose(c, excerpt, 1172, 736, 57, 798, closing ? 4 : 6, 75)
+  prose(c, excerpt, 1172, 736, 58, 798, closing ? 4 : 6, 76, INK, false, PROSE)
   if (closing) {
     flourish(c, R, 1026, 212)
-    prose(c, closing, R, 1099, 56, 798, 2, 69, BROWN, true)
+    prose(c, closing, R, 1100, 64, 798, 2, 70, BROWN, true, HAND)
   }
-  if (marks) text(c, marks, R, 1250, 44, BROWN)
-  else star(c, R, 1251, 18)
+  if (marks) text(c, marks, R, 1250, 44, BROWN, 'center', 760, PROSE)
+  else star(c, R, 1251, 18, GOLD)
 }
 
 function invitation(c) {
-  text(c, '占 卜 手 记', L, 220, 82, INK, 'center', 740, HEI)
+  text(c, '占 卜 手 记', L, 218, 96, INK, 'center', 740, DISPLAY)
   flourish(c, L, 318, 308)
   c.save()
   c.translate(L, 743)
@@ -242,7 +316,7 @@ function invitation(c) {
   for (let i = 0; i < 96; i++) {
     c.rotate(Math.PI / 48)
     line(c, 298, 0, i % 8 ? 312 : 328, GOLD, i % 8 ? 2 : 5)
-    if (!(i % 8)) star(c, 357, 0, i % 24 ? 11 : 22)
+    if (!(i % 8)) star(c, 357, 0, i % 24 ? 11 : 22, GOLD)
   }
   for (const [x, y, a, w] of [[326,326,0,2],[294,294,0,6],[260,260,0,3],
     [260,104,-0.42,5],[260,96,1.15,4],[260,195,1.15,3],[364,76,-0.42,6],[75,75,0,3]]) {
@@ -251,17 +325,17 @@ function invitation(c) {
     c.lineWidth = w
     c.stroke()
   }
-  star(c, 0, 0, 69)
+  star(c, 0, 0, 69, GOLD)
   c.restore()
   flourish(c, L, 1194, 152)
   flourish(c, R, 252, 210)
-  text(c, '有些问题，', R, 394, 69)
-  text(c, '值得留给未来的自己。', R, 493, 69)
+  text(c, '有些问题，', R, 392, 82, INK, 'center', 780, DISPLAY)
+  text(c, '值得留给未来的自己。', R, 494, 82, INK, 'center', 780, DISPLAY)
   for (const [i, phrase] of ['当你完成第一次占卜，', '那一夜的牌与答案，', '便会留在这本书里。'].entries()) {
-    text(c, phrase, R, 640 + i * 80, 57, BROWN)
+    text(c, phrase, R, 642 + i * 80, 64, BROWN, 'center', 780, HAND)
   }
-  text(c, '去起一局 →', R, 967, 65, RED)
-  line(c, R - 191, 1028, R + 191)
+  text(c, '去起一局 →', R, 967, 74, RED, 'center', 600, DISPLAY)
+  line(c, R - 191, 1028, R + 191, GOLD, 2.5)
 }
 
 export function paintJournal(ctx, state, images = new Map(), vellum) {

@@ -187,6 +187,7 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   let story = [], envelope, envelopeWidth, advanceBounds, entryTime = 0, lead = 0, echo = 0, lastChime = -10
   let lastUndertone = -10, motion = 0
   let dealt = false, unveiled = false, disposed = false, focusIndex = -1
+  let pondering = false, ponderWeight = 0, ponderPhase = 0
   const starts = new Float32Array(10)
   const hoverPoint = new T.Vector3()
   const spotWeights = new Float32Array(10)
@@ -288,6 +289,8 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     live.weight = entryTime = echo = 0
     focusIndex = -1
     dealt = unveiled = false
+    pondering = false
+    ponderWeight = ponderPhase = 0
     group = groupTargets = extraTargets = []
     shoe.visible = false
     threads.hide()
@@ -472,15 +475,25 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
   function tickPreview(dt, reduced) {
     morph.tick(dt, reduced)
     live.shimmer = morph.shimmer
-    const intensity = phase === 'select' ? 0.105 : 0.28
-    back.emissive.setScalar(mix(back.emissive.r, intensity, reduced || morph.settled ? 1 : dampAlpha(13, dt)))
+    const activePonder = pondering && phase === 'question'
+    ponderWeight = reduced ? 0
+      : mix(ponderWeight, activePonder ? 1 : 0, dampAlpha(activePonder ? 5.5 : 8.5, dt))
+    if (ponderWeight < 0.001 && !activePonder) ponderWeight = 0
+    if (ponderWeight > 0) ponderPhase += dt * 2.6
+    const breath = ponderWeight > 0 ? 0.5 - 0.5 * Math.cos(ponderPhase) : 0
+    const intensity = phase === 'select' ? 0.105 : 0.28 + 0.16 * ponderWeight * breath
+    back.emissive.setScalar(mix(back.emissive.r, intensity, reduced || (morph.settled && !ponderWeight) ? 1 : dampAlpha(13, dt)))
     const cards = morph.cards
     let n = 0
+    const baseLift = ponderWeight * (0.006 + 0.011 * breath)
+    const stackExpand = ponderWeight * 0.00055 * breath
+    const pitchLift = ponderWeight * 0.024 * breath
     for (let i = 0; i < cards.length; i++) {
       const p = cards[i]
       if (p.scale < 0.001) continue
-      tmp.position.set(p.x, p.y, p.z)
-      tmp.rotation.set(p.rotX || 0, p.rotY, PI, 'YXZ')
+      const lift = baseLift + i * stackExpand
+      tmp.position.set(p.x, p.y + lift, p.z)
+      tmp.rotation.set((p.rotX || 0) + pitchLift, p.rotY, PI, 'YXZ')
       tmp.scale.setScalar(p.scale)
       tmp.updateMatrix()
       fan.userData.indices[n] = i < spread.card_count ? i : -1
@@ -699,7 +712,7 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     if (!reduced) clock += dt
     // Once the velvet is still, keep the instance buffers and hit map intact.
     // Only the brass pulse needs the clock until the next retarget or resize.
-    if ((phase === 'question' || phase === 'select') && morph.settled) {
+    if ((phase === 'question' || phase === 'select') && morph.settled && (!pondering || reduced) && !ponderWeight) {
       fx.pulseRings(clock)
       return
     }
@@ -864,6 +877,10 @@ export function createCardDeck({ scene, model, audio, maxAniso, upload, ceremony
     finishClarifier() { surge = null },
     get singleFlipComplete() { return !single.action },
     waitForBeat(value) { waiting = value },
+    setPondering(value) {
+      pondering = Boolean(value)
+      if (pondering && !ponderWeight) ponderPhase = 0
+    },
     invoke(v, level) {
       phase = 'invoke'
       focusIndex = hover = -1

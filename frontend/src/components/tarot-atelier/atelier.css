@@ -998,6 +998,58 @@
   color: #f2ead9;
   font-size: 17px;
   white-space: normal;
+  animation: at-reframe-in .36s cubic-bezier(.22, 1, .36, 1) both;
+}
+.at-stage .at-reframes button:nth-child(2) { animation-delay: 90ms }
+@keyframes at-reframe-in {
+  from { opacity: 0; transform: translateY(8px) }
+  to { opacity: 1; transform: none }
+}
+.at-ponder {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 11px;
+  animation: at-reframe-in .32s cubic-bezier(.22, 1, .36, 1) both;
+}
+.at-ponder-quote {
+  min-width: 0;
+  margin: 0;
+  color: rgba(246, 232, 200, .82);
+  font-size: clamp(16px, 1.38vw, 20px);
+  letter-spacing: .06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.at-ponder-rail {
+  position: relative;
+  display: block;
+  height: 1px;
+  overflow: hidden;
+  background: rgba(227, 203, 150, .2);
+}
+.at-ponder-rail i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(245, 217, 154, .92) 50%, transparent);
+  transform: translateX(-105%);
+  animation: at-ponder-sweep 1.85s cubic-bezier(.42, 0, .58, 1) infinite;
+  will-change: transform;
+}
+@keyframes at-ponder-sweep {
+  from { transform: translateX(-105%) }
+  to { transform: translateX(305%) }
+}
+.at-pondering .at-veil-actions .primary { color: #d3cabb }
+@media (prefers-reduced-motion: reduce) {
+  .at-ponder-rail i { transform: translateX(97%); opacity: .45 }
+}
+@media (max-width: 620px) {
+  .at-ponder { gap: 8px }
+  .at-ponder-quote { font-size: 15px; letter-spacing: .035em }
 }
 .at-stage .at-reframes button:hover, .at-stage .at-reframes button:focus-visible { color: #f8e3ad }
 .at-stage .at-reframes button:last-child { border-bottom: var(--line) }
@@ -1009,6 +1061,7 @@
   font-size: 13px;
   letter-spacing: .04em;
 }
+.at-listen-text { animation: at-reframe-in .34s cubic-bezier(.22, 1, .36, 1) both }
 .at-listen p:focus { outline: none }
 .at-veil-actions label { min-height: 44px; display: inline-flex; align-items: center }
 .at-stage .at-beat-choice, .at-stage .at-beat-choice.always {

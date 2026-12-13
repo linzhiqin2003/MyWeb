@@ -61,6 +61,12 @@ header {
   padding-block: 12px;
   border-bottom: 1px solid #9c6f3955;
 }
+header h2 {
+  font-family: "Ma Shan Zheng", "Long Cang", "Kaiti SC", "STKaiti", "KaiTi", serif;
+  font-weight: 400;
+  font-size: clamp(24px, 2.4vw, 30px);
+  letter-spacing: .08em;
+}
 header button { margin-right: -9px }
 .journal-scroll {
   overflow: auto;
@@ -68,6 +74,7 @@ header button { margin-right: -9px }
   padding: 18px 5px 32px;
   overflow-wrap: anywhere;
   line-height: 1.95;
+  font-family: "Cormorant Garamond", "LXGW WenKai TC", "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif SC", serif;
   scrollbar-color: #94693480 transparent;
 }
 .journal-scroll :deep(.at-prose) { padding: 0; font-size: clamp(16px, 1.5vw, 18px) }
