@@ -150,7 +150,7 @@ def steps(brief):
     if frame["risks"]:
         return [frame["guidance"]]
     if brief["silent"]:
-        return ["把最牵动你的一处画面留在心里，过些时候再看，你先注意到的还是那里吗？"]
+        return ["对照心里默念的那件事，先分清哪一处还在空耗力气，再挑一个今天就能动的小切口试一步。"]
     if "rest" in topics:
         return ["今晚匀一点时间给睡眠。如果倦意持续、影响日常生活，可以找医生谈谈。"]
     if "meeting" in topics:
@@ -198,25 +198,29 @@ def local_beat(card, single):
 
 
 def quiet_note(card, brief):
-    """Offer a way of looking. Name only things that belong to this face."""
+    """Substantive blind-reading note: real tarot meaning without guessing private domain."""
+    from .guards import PRIVATE_GUESS
+
     position = card["position_cn"]
+    meaning = card["meaning"]
+    safe_meaning = "" if PRIVATE_GUESS.search(meaning) else f"核心落在「{meaning}」。"
     if position == "希冀与惧":
-        thought = "越是盼望靠近的那一点，有时也正是怕变动的那一点。"
+        thought = "这件事往往同时牵着期待与顾虑，最盼着成真的那一头，也常常是你最怕付代价的地方。"
     elif card.get("lens"):
         thought = {
-            "release": "倒过来看，目光不再停在最紧的地方，空隙里也许藏着一个出口。",
-            "internalized": "让视线从外缘往里收。这一次，朝向自己的部分，或许比朝外的部分更值得多看一会儿。",
-            "blocked": "走到这里，目光似乎有一处停顿。那道停顿本身也可以是牌留下的问号。",
-            "excess": "这一处若占满了眼睛，旁的细节就难被看见。退远一点，又会多看到什么？",
+            "release": "这张逆位不是坏兆头，而是在提示旧束缚正在松动，把多余的负担卸下来，才有空间往前走。",
+            "internalized": "这股力气现在往内收着，不必急着向外催结果，先把自己的真实底线和节奏理清更要紧。",
+            "blocked": "眼下在这处有些卡顿，继续按老办法硬推只会更耗人，先停下来查清堵点再换个切口。",
+            "excess": "这股劲头给得太满，反而容易盖过真正的重点，先收一收力道、留出余地再作判断。",
         }[card["lens"]]
     else:
         thought = {
-            "Water": "水的意味在于流动。留意哪一点引得目光往别处去，又在哪一点安静下来。",
-            "Earth": "土的意味落在有重量的地方。试着只看画中最近的一处，远处的明暗便也有了分寸。",
-            "Air": "风的意味在于分辨。先让轮廓清楚起来，留白的地方不必急着补全。",
-            "Fire": "火的意味在于起势。目光被引向何处，和停留得最久的地方，未必是同一处。",
+            "Water": "水元素落在这里，提醒你先尊重真实的感受与直觉，把心里的起伏认清楚，比硬讲道理更有用。",
+            "Earth": "土元素落在这里，讲究实在和可落地，别停在空想上，能一步步做出来、摸得着的进展才靠得住。",
+            "Air": "风元素落在这里，关键是清醒取舍与划清界线，把事实和揣测拆开看，决定自然会利落许多。",
+            "Fire": "火元素落在这里，重在主动起势与打破僵局，光在原地盘算走不出去，趁势先迈出一小步最见效。",
         }[card["element"]]
-    return f"在「{position}」多看一眼{card['focus_image']}。" + thought
+    return f"「{position}」这一处，{safe_meaning}" + thought
 
 
 def local_note(card, brief):
@@ -312,7 +316,7 @@ def fallback(brief):
         opening = VERDICTS[verdict] + "。" + (opening or "这份倾向只说眼前这一步。")
     if not opening:
         opening = (
-            "让目光在牌上慢慢走一遍。"
+            "心里默念的那件事不必说出口，我们直接顺着牌面的走势与转折往下看。"
             if f["silent"]
             else (
                 "有一句话，想送给今天的你。"
@@ -331,7 +335,7 @@ def fallback(brief):
         opening=opening,
         beats=lines,
         card_notes=notes,
-        closing="愿这点微光，陪你走到自己看得清的地方。"
+        closing="对照心里那件事，放下空耗自己的旧做法，挑一个小切口往前迈一步。"
         if f["silent"]
         else "答案可以慢一点，你的感受也有分量。",
         action_anchors=steps(brief)[: 1 if n == 1 else 2],
@@ -349,7 +353,7 @@ def fallback(brief):
         a, b = group[0], group[-1]
         if brief["silent"]:
             details.append(
-                f"先看{a['focus_image']}，再看{b['focus_image']}。换一个次序，最先映入眼里的细节也有变化吗？"
+                f"从「{a['position_cn']}」走到「{b['position_cn']}」，重心已经起了变化。对照心里那件事看，现在更该先卸下前半段的惯性，还是先接住后半段的新势头？"
             )
         else:
             details.append(
@@ -360,7 +364,7 @@ def fallback(brief):
         connections=links,
         connection_notes=details,
         synthesis=(
-            "在两幅画之间多停一会儿，哪一处还在用力，哪一处可以先松开一点？"
+            "这几张牌连起来，指的是一次清晰的重心转移：别再原地反复消耗，顺着牌面提示的新方向落到实处。"
             if brief["silent"]
             else SPREADS[brief["spread"]]["invitation"]
         ),

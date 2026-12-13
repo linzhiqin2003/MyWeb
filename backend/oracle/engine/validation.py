@@ -107,6 +107,10 @@ BANNED = (
     "不重说",
     "留一句耐人",
     "替来信",
+    "来信",
+    "这封信",
+    "写一封信",
+    "这一点亮，就留在烛边",
     "两者可以同时存在",
     "朝向又是直立",
     "这张牌落在",
@@ -750,7 +754,7 @@ def check_value(key, index, raw, brief):
         and "exchange" in brief["topics"]
         and not preserves_amounts(text, brief["question"], required=True)
     ):
-        error = "总览须原样交代来信的降薪比例，结合同一笔交换说清代价。"
+        error = "总览须原样交代提问里的降薪比例，结合同一笔交换说清代价。"
     elif key == "overview" and any(not re.search(STRANDS[k], text) for k in brief["strands"]):
         error = "请一起回应" + "、".join(brief["strands"]) + "，不能只说其中一件。"
     elif key == "pattern_insight" and not pattern_matches(text, brief):

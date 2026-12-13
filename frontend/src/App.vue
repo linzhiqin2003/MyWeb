@@ -6,6 +6,7 @@ import AiChatWidget from './components/AiChatWidget.vue'
 import { cart } from './store/cart'
 import { auth } from './store/auth'
 import { useAuthStore } from './store/auth'
+import { isTarotHost } from './config/hosts'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,11 +17,13 @@ const authStore = useAuthStore()
 // undefined，所以基于 route.* 的 computed 在首帧全为 false，会 fallthrough 到
 // 默认厨房 layout 闪一下。这里用同步可读的 location.pathname 捕一份初始路径，
 // 提供"router 还没就绪时也能判断"的兜底。
+const tarotSubdomain = isTarotHost()
 const initialPathname = typeof window !== 'undefined' ? window.location.pathname : '/'
 const matchesInitial = (prefix) => initialPathname === prefix || initialPathname.startsWith(prefix + '/')
 
 // 个人首页独立布局
 const isPortfolioHome = computed(() => {
+  if (tarotSubdomain) return false
   if (route.name === 'home') return true
   return !route.name && initialPathname === '/'
 })
@@ -42,8 +45,9 @@ const isQuestionGenPage = computed(() => {
   if (route.path === '/questiongen' || route.path.startsWith('/questiongen/')) return true
   return !route.name && matchesInitial('/questiongen')
 })
-// Tarot 页面独立布局 (/tarot)
+// Tarot 页面独立布局 (/tarot 或 tarot.lzqqq.org 全站)
 const isTarotPage = computed(() => {
+  if (tarotSubdomain) return true
   if (route.path.startsWith('/tarot')) return true
   return !route.name && matchesInitial('/tarot')
 })

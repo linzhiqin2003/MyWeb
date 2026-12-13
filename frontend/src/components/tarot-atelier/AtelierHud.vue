@@ -1,9 +1,17 @@
 <script setup>
 import { inject, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Icon from './AtelierIcons.vue'
 import { destinations } from '../../composables/useTarotAtelier.js'
+import { isTarotHost, MAIN_ORIGIN } from '../../config/hosts.js'
 const s = inject('atelier')
+const router = useRouter()
 const toggle = ref(null), drawer = ref(null)
+function onBrandClick() {
+  if (s.station !== 'overview') return s.go('overview')
+  if (isTarotHost()) window.location.assign(MAIN_ORIGIN)
+  else router.push('/')
+}
 watch(() => s.menu, open => {
   const target = open ? drawer.value?.querySelector('.chosen, button') : toggle.value
   target?.focus({ preventScroll: true })
@@ -12,7 +20,7 @@ watch(() => s.menu, open => {
 
 <template>
   <header class="at-top">
-    <button class="at-brand" aria-label="ARCANA 返回首页或观星阁" @click="s.station === 'overview' ? $router.push('/') : s.go('overview')">
+    <button class="at-brand" aria-label="ARCANA 返回首页或观星阁" @click="onBrandClick">
       ARCANA<span class="at-rule"><Icon name="star" :size="16" /></span>
     </button>
     <div class="at-toolbar">

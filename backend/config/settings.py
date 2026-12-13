@@ -34,7 +34,9 @@ SECRET_KEY = os.environ.get('SECRET_KEY', "django-insecure-=n$w94*lbh^8$sk09d3@m
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,0.0.0.0').split(',')
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,0.0.0.0').split(',') if h.strip()]
+if 'tarot.lzqqq.org' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('tarot.lzqqq.org')
 
 # CSRF 信任域名配置 - 必须放在文件前面确保生效
 # 这是解决 Nginx 代理 + HTTPS 时 CSRF 验证失败的关键配置
@@ -42,8 +44,10 @@ CSRF_TRUSTED_ORIGINS = [
     # 新域名 - lzqqq.org
     'https://lzqqq.org',
     'https://www.lzqqq.org',
+    'https://tarot.lzqqq.org',
     'http://lzqqq.org',
     'http://www.lzqqq.org',
+    'http://tarot.lzqqq.org',
     # 旧域名 - lzqqqkitchen.org (迁移期间保留)
     'https://lzqqqkitchen.org',
     'https://www.lzqqqkitchen.org',
@@ -103,10 +107,13 @@ if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True  # 开发环境
 else:
     # 生产环境：只允许特定域名
-    CORS_ALLOWED_ORIGINS = os.environ.get(
-        'CORS_ALLOWED_ORIGINS', 
-        'https://yourdomain.com'
-    ).split(',')
+    CORS_ALLOWED_ORIGINS = [
+        o.strip()
+        for o in os.environ.get('CORS_ALLOWED_ORIGINS', 'https://yourdomain.com').split(',')
+        if o.strip()
+    ]
+    if 'https://tarot.lzqqq.org' not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append('https://tarot.lzqqq.org')
 
 # 主厨二级认证走单独的请求头（Authorization 留给站点 JWT）
 from corsheaders.defaults import default_headers  # noqa: E402

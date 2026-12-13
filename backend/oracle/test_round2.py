@@ -601,6 +601,15 @@ class VoiceTests(SimpleTestCase):
             self.assertIsNone(validated_value("overview", None, line, b))
 
 
+    def test_tarot_subdomain_and_epistolary_bans(self):
+        from django.conf import settings
+        self.assertIn("tarot.lzqqq.org", settings.ALLOWED_HOSTS)
+        self.assertIn("https://tarot.lzqqq.org", settings.CSRF_TRUSTED_ORIGINS)
+        self.assertEqual(clean("来信里最难开口的那句。"), "")
+        self.assertEqual(clean("这封信问的是两件事。"), "")
+        self.assertEqual(clean("这一点亮，就留在烛边。"), "")
+
+
 @patch.dict(os.environ, OPENROUTER_API_KEY="")
 class SilentReadings(TestCase):
     @classmethod

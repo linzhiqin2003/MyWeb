@@ -1,5 +1,6 @@
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { tarotExternalHref } from '../config/hosts'
 
 /* ══ 可配置区：词表与文案都在这里 ═══════════════════════════════
    g 决定字体语言：fin=衬线（旧世界） tech=等宽（新世界） life=细体（生活）
@@ -24,11 +25,13 @@ const WORDS = [
 const LINES = ['你好，我是 LZQ.', '猛猛干 就是玩。', '技术理想，一直在路上。']
 const SUBS = ['personal site · still walking', '猛猛干 就是玩', 'building small worlds']
 
+const tarotHref = tarotExternalHref()
+
 const MODULES = [
   { to: '/kitchen',     label: '私人厨房', cls: 'ms-cook',  dx: -232, dy: -104 },
   { to: '/blog',        label: '技术博客', cls: 'ms-read',  dx:  232, dy: -104 },
   { to: '/questiongen', label: '智能题库', cls: 'ms-code',  dx: -268, dy:   16 },
-  { to: '/tarot',       label: '塔罗秘仪', cls: 'ms-tarot', dx:  268, dy:   16 },
+  { to: '/tarot', href: tarotHref, label: '塔罗秘仪', cls: 'ms-tarot', dx:  268, dy:   16 },
 ]
 /* ════════════════════════════════════════════════════════════ */
 
@@ -255,15 +258,26 @@ onUnmounted(() => {
         @keydown.space.prevent="toggleHub"
       ></div>
       <div class="modules">
-        <router-link
-          v-for="m in MODULES" :key="m.to"
-          class="mod" :to="m.to"
-          :style="{ '--dx-d': m.dx + 'px', '--dy-d': m.dy + 'px' }"
-          @click.stop
-        >
-          <span class="mod-sprite" :class="m.cls"></span>
-          <span class="mod-label">{{ m.label }}</span>
-        </router-link>
+        <template v-for="m in MODULES" :key="m.to">
+          <a
+            v-if="m.href"
+            class="mod" :href="m.href"
+            :style="{ '--dx-d': m.dx + 'px', '--dy-d': m.dy + 'px' }"
+            @click.stop
+          >
+            <span class="mod-sprite" :class="m.cls"></span>
+            <span class="mod-label">{{ m.label }}</span>
+          </a>
+          <router-link
+            v-else
+            class="mod" :to="m.to"
+            :style="{ '--dx-d': m.dx + 'px', '--dy-d': m.dy + 'px' }"
+            @click.stop
+          >
+            <span class="mod-sprite" :class="m.cls"></span>
+            <span class="mod-label">{{ m.label }}</span>
+          </router-link>
+        </template>
       </div>
     </div>
 
@@ -273,7 +287,8 @@ onUnmounted(() => {
         <router-link to="/kitchen">厨房</router-link>
         <router-link to="/blog">博客</router-link>
         <router-link to="/questiongen">题库</router-link>
-        <router-link to="/tarot">塔罗</router-link>
+        <a v-if="tarotHref" :href="tarotHref">塔罗</a>
+        <router-link v-else to="/tarot">塔罗</router-link>
         <a href="https://github.com/linzhiqin2003" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>

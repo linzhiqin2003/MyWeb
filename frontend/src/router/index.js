@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { isTarotHost } from '../config/hosts'
 
 // 使用懒加载（动态导入）减小首屏加载体积
 // 首页直接加载，其他页面按需加载
@@ -23,11 +24,32 @@ const PortfolioHomeView = () => import('../views/PortfolioHomeView.vue')
 const TarotAtelierView = () => import('../views/tarot/TarotAtelierView.vue')
 
 // 默认站点标题
-const DEFAULT_TITLE = 'LZQ的个人空间'
+const TAROT_HOST = isTarotHost()
+const DEFAULT_TITLE = TAROT_HOST ? '林间观星阁 | ARCANA' : 'LZQ的个人空间'
 
-const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
+const TAROT_STATIONS = [
+  ['overview', '林间观星阁'],
+  ['ritual', '牌阵仪式'],
+  ['daily', '今日神谕'],
+  ['yesno', '是非一问'],
+  ['codex', '星图典藏'],
+  ['journal', '占卜手记'],
+]
+
+const tarotHostRoutes = [
+  ...TAROT_STATIONS.map(([initialStation, title]) => ({
+    path: initialStation === 'overview' ? '/' : '/' + initialStation,
+    name: initialStation === 'overview' ? 'tarot' : 'tarot-' + initialStation,
+    component: TarotAtelierView,
+    props: { initialStation },
+    meta: { public: true, title: title + ' | ARCANA' },
+  })),
+  { path: '/tarot', redirect: '/' },
+  { path: '/tarot/:station(ritual|daily|yesno|codex|journal)', redirect: to => '/' + to.params.station },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
+]
+
+const mainHostRoutes = [
     // ========================================
     // 公开页面
     // ========================================
@@ -162,23 +184,20 @@ const router = createRouter({
     },
 
     // ========================================
-    // Tarot 模块 - /tarot 路径下
+    // Tarot 模块 - /tarot 路径下（本地开发及直连兜底）
     // ========================================
-    ...[
-      ['overview', '林间观星阁'],
-      ['ritual', '牌阵仪式'],
-      ['daily', '今日神谕'],
-      ['yesno', '是非一问'],
-      ['codex', '星图典藏'],
-      ['journal', '占卜手记'],
-    ].map(([initialStation, title]) => ({
+    ...TAROT_STATIONS.map(([initialStation, title]) => ({
       path: initialStation === 'overview' ? '/tarot' : '/tarot/' + initialStation,
       name: initialStation === 'overview' ? 'tarot' : 'tarot-' + initialStation,
       component: TarotAtelierView,
       props: { initialStation },
       meta: { public: true, title: title + ' | ARCANA' },
     })),
-  ]
+]
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: TAROT_HOST ? tarotHostRoutes : mainHostRoutes,
 })
 
 // 路由守卫
@@ -187,6 +206,11 @@ let initPromise = null
 router.beforeEach(async (to, from, next) => {
   // 动态设置页面标题
   document.title = to.meta.title || DEFAULT_TITLE
+
+  const isPublic = to.meta.public === true
+  if (isPublic && to.path !== '/login') {
+    return next()
+  }
 
   // Lazy-import auth store (Pinia must be installed by this point)
   const { useAuthStore } = await import('../store/auth')
@@ -198,9 +222,7 @@ router.beforeEach(async (to, from, next) => {
   }
   await initPromise
 
-  const isPublic = to.meta.public === true
-
-  // Public routes — let through; redirect logged-in users away from /login
+  // Public login route — redirect logged-in users away from /login
   if (isPublic) {
     if (to.path === '/login' && authStore.isLoggedIn) {
       return next(to.query.redirect ? String(to.query.redirect) : '/')
