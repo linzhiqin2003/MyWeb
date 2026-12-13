@@ -12,6 +12,7 @@ import scaleUrl from '../../assets/tarot-atelier/station-scale.glb?url'
 import lecternUrl from '../../assets/tarot-atelier/station-lectern.glb?url'
 import { createTarotMaster } from './tarotMaster3D.js'
 import { createStations } from './stations3D.js'
+import { isJournalPage } from './journalBook3D.js'
 import { createCardDeck } from './cardDeck3D.js'
 import { createAtelierCamera } from './atelierCamera.js'
 import { createCeremony, ORBIT_START, orbitPhase } from './ceremony.js'
@@ -60,7 +61,7 @@ export function batchStatic(root) {
   const groups = new Map()
   const drawer = root.getObjectByName('Cabinet_DrawerActive')
   root.traverse(mesh => {
-    if (!mesh.isMesh || mesh.material.transparent || mesh === drawer || mesh.parent === drawer) return
+    if (!mesh.isMesh || mesh.material.transparent || mesh === drawer || mesh.parent === drawer || isJournalPage(mesh)) return
     if (!groups.has(mesh.material)) groups.set(mesh.material, [])
     groups.get(mesh.material).push(mesh)
   })
@@ -113,9 +114,22 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   const camera = new T.PerspectiveCamera(50, 1, 0.035, 19)
   const pointer = new T.Vector2(), ray = new T.Raycaster(), hits = []
   const rail = createAtelierCamera(camera, pointer)
-  const stations = createStations(scene, refreshShadows)
   const governor = new QualityGovernor()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const stations = createStations(scene, refreshShadows, {
+    audio, reduced, maxAniso: renderer.capabilities.getMaxAnisotropy(),
+  })
+  let journalState
+  function frameBook() {
+    if (station !== 'journal' || !stations.journal || !journalState) return
+    rail.frameJournal(stations.journal.mesh, width < 640 ? journalState.focus : 'spread')
+  }
+  function setJournal(state) {
+    if (station !== 'journal') return
+    journalState = state
+    stations.journal?.show(state)
+    frameBook()
+  }
   const loader = new GLTFLoader()
   const listeners = new AbortController()
   const loaded = new Set()
@@ -182,7 +196,8 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     quality()
     deck?.layout(mobile, width < 500)
     rail.setViewport(deck, width, height)
-    if (listening()) rail.framePreview(deck, width, height)
+    if (station === 'journal' && journalState) frameBook()
+    else if (listening()) rail.framePreview(deck, width, height)
     else if (reading) rail.frameStory(deck, width, height)
     else if (ceremony.phase === 'shuffle' && ceremony.time < ORBIT_START && !reduced.matches) {
       rail.focus(station, mobile)
@@ -231,7 +246,9 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     if (nodDelay > 0 && (nodDelay -= dt) <= 0) master.triggerNod()
     deck.tick(dt, still)
     if (station === 'codex' && stats.codexPose !== deck.codexPose) stats.codexPose = deck.codexPose
-    rail.tick(dt, still)
+    // Keep the close-up until the chart has fully replaced private writing.
+    stations.journal?.tick(elapsed / 1000, still)
+    if (!stations.journal?.leaving) rail.tick(station === 'journal' ? elapsed / 1000 : dt, still)
     if (mobile && ceremony.phase === 'pick') {
       const top = Math.floor(rail.frame.fanTop)
       if (lastFanTop !== top) root.style.setProperty('--fan-top', (lastFanTop = top) + 'px')
@@ -273,6 +290,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   }
 
   function focusStation(next = station) {
+    if (next === 'journal') return frameBook()
     if (listening()) rail.framePreview(deck, width, height)
     else if (!reading && ceremony.phase !== 'shuffle') rail.focus(next, mobile)
   }
@@ -289,6 +307,11 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     pressed = spinning = false
   }
   function setStation(next) {
+    if (next !== 'journal' && journalState) {
+      stations.leaveJournal()
+      journalState = null
+      canvas.style.cursor = 'default'
+    }
     resetCeremony()
     station = next
     hoverStation = ''
@@ -306,13 +329,14 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     events.hover('')
   }
 
-  // Raycasts run only for fresh pointer input. No imported scenery is a target.
+  // Only fresh pointer input casts a ray. The lectern targets just its paper.
   function hit(event) {
     if (!deck || !width) return
     const bounds = canvas.getBoundingClientRect()
     pointer.set((event.clientX - bounds.left) / width * 2 - 1, 1 - (event.clientY - bounds.top) / height * 2)
     ray.setFromCamera(pointer, camera)
     hits.length = 0
+    if (station === 'journal') return stations.journal?.hit(ray, hits)
     ray.intersectObjects(station === 'overview' ? boxes : deck.pickables, false, hits)
     if (!hits.length) {
       if (event.pointerType === 'touch' && ceremony.phase === 'select') {
@@ -335,6 +359,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     events.hover(id)
   }
   function clearHover() {
+    if (station === 'journal') stations.journal?.hover()
     deck?.hover(-1)
     hover('')
     canvas.style.cursor = station === 'overview' ? 'grab' : 'default'
@@ -362,6 +387,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
       return
     }
     const item = hit(e)
+    if (station === 'journal') stations.journal?.hover(item?.rect)
     deck.hover(item?.kind === 'fan' ? item.index : -1)
     hover(station === 'overview' ? item?.kind || '' : '')
     canvas.style.cursor = item ? (item.kind === 'codex' ? 'grab' : 'pointer') : station === 'overview' ? 'grab' : 'default'
@@ -370,6 +396,11 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     if (!pressed || !e.isPrimary) return
     pressed = false
     const dx = e.clientX - startX, dy = e.clientY - startY
+    if (station === 'journal' && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+      events.select(width < 640 ? 'focus' : 'page', dx < 0 ? 1 : -1)
+      clearHover()
+      return
+    }
     if (ceremony.phase === 'select' && e.pointerType === 'touch' &&
         Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
       events.cycleSpread(dx < 0 ? 1 : -1)
@@ -475,6 +506,10 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   function add(object) {
     scene.add(object)
     stations.attach(object)
+    if (object.getObjectByName('Journal_Book') && stations.journal) {
+      stations.journal.quality(mobile, governor.level)
+      if (journalState) setJournal(journalState)
+    }
   }
   async function start(table, model, character) {
     if (disposed) return
@@ -531,7 +566,10 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
   }
   async function init() {
     const ok = await loadAtelier(initialStation, { load, attach: add, prepare: makeEnvironment, start, stream })
-    if (!disposed) events.streamed(ok)
+    if (!disposed) {
+      events.streamed(ok)
+      if (!stations.journal) events.bookMissing()
+    }
   }
   function dispose() {
     if (disposed) return
@@ -551,7 +589,7 @@ export function createAtelierEngine(root, canvas, events, initialStation, audio)
     if (!disposed) { dispose(); events.error(error) }
   })
   return {
-    dispose, setStation, focusStation, setDialogueBounds: rail.setDialogueBounds,
+    dispose, setStation, focusStation, setJournal, setDialogueBounds: rail.setDialogueBounds,
     setSpreads(catalog) {
       spreads = catalog
       deck?.setSpreads(catalog)

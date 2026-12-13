@@ -24,7 +24,7 @@ const s = useTarotAtelier(props, root, canvas)
     :data-shuffle-beat="s.phase === 'shuffle' ? s.cue : ''"
     data-quality="high" data-draw-calls="0" data-triangles="0" data-fps="0" data-loaded-assets="0">
     <canvas ref="canvas" v-show="!s.fallback" aria-label="林间观星阁三维牌桌" />
-    <WebglFallback v-if="s.fallback" />
+    <WebglFallback v-if="s.fallback || (s.station === 'journal' && s.journalUnavailable)" />
     <div class="at-vignette" />
     <div v-if="!s.ready" class="at-loading" role="status">正在点亮观星阁…</div>
     <template v-else>

@@ -251,6 +251,23 @@ export function createAtelierAudio({ bgmUrl, createMedia = () => new Audio(), on
     },
     playHoverTick() { if (ready()) paper(ctx.currentTime) },
     playDealCard() { if (ready()) paper(ctx.currentTime, true) },
+    playPageTurn() {
+      if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !ready()) return
+      const now = ctx.currentTime
+      for (const [delay, hz, gain, attack, decay] of [
+        [0, 2700, 0.014, 0.012, 0.075], [0.12, 1350, 0.025, 0.072, 0.23], [0.43, 560, 0.022, 0.015, 0.105],
+      ]) {
+        const src = ctx.createBufferSource()
+        src.buffer = noise
+        src.loop = true
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'bandpass'
+        filter.Q.value = 1.3
+        filter.frequency.setValueAtTime(hz, now + delay)
+        filter.frequency.exponentialRampToValueAtTime(hz * 0.54, now + delay + attack + decay)
+        envelope(src, src.connect(filter), now + delay, gain, attack, decay)
+      }
+    },
     playCardMotion(intensity) {
       if (!(intensity > 0.06) || !ready() || ctx.currentTime - lastBrush < 0.105) return
       const speed = Math.min(1, intensity)

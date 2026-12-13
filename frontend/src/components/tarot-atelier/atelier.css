@@ -56,7 +56,7 @@
 .at-stage button:disabled { cursor: default; opacity: .64 }
 .at-stage button.chosen { color: var(--gold); background-color: rgba(198,167,105,.08) }
 @media (hover: hover) {
-  .at-stage button:hover:enabled, .at-stage summary:hover { color: var(--gold); background-color: rgba(198,167,105,.08) }
+  .at-stage button:hover:enabled { color: var(--gold); background-color: rgba(198,167,105,.08) }
 }
 .at-stage :focus-visible { outline: 1px solid var(--gold); outline-offset: -2px }
 .at-stage h2 { font-size: clamp(20px,1.6vw,26px); letter-spacing: .11em; color: var(--gold); font-weight: 500 }
@@ -175,10 +175,6 @@
 .at-scroll p { line-height: 1.85; margin: 12px 0; white-space: pre-line }
 .at-panel footer { border-top: var(--line); padding-top: 10px }
 .at-panel footer button { font-size: 15px }
-.at-stage details { padding: 5px 0; border-top: var(--line) }
-.at-stage summary { min-height: 44px; cursor: pointer; padding: 10px 0 }
-.at-stage summary::marker { color: var(--brass) }
-.at-stage details[open] summary { color: var(--gold) }
 .at-stage input:not([type=checkbox]) { background: transparent; font-size: 16px; width: 100%; padding: 11px 2px; min-height: 46px; border-bottom: var(--line); border-radius: 0 }
 .at-stage input::placeholder { color: var(--sage) }
 .at-stage .at-cta {
@@ -830,8 +826,6 @@
     max-height: calc(100% - var(--safe-top) - var(--bottom) - var(--keyboard));
     bottom: calc(var(--bottom) + var(--keyboard));
   }
-  .at-journal { height: clamp(300px, 53dvh, 530px) }
-  .at-journal > .at-scroll { flex: 1 }
   .at-codex-lore { display: none }
   .at-side.at-codex {
     top: auto;
@@ -929,6 +923,11 @@
   .at-whisper:not(.important) { display: none }
 }
 
+.at-stage[data-station=journal] .at-whisper:not(.important) { display: none }
+.at-stage[data-station=journal] .at-vignette {
+  background: radial-gradient(ellipse at 50% 48%, transparent 44%, #09060455 100%),
+    linear-gradient(180deg, #090704bf, transparent 16%, transparent 78%, #060504eb);
+}
 /* Full reading and its dated additions share the same type and rhythm in the journal. */
 .at-full-scroll.at-panel { background: #0e1613f8; width: min(680px,100%) }
 .at-prose { padding: 18px 4px; font-size: 16px }

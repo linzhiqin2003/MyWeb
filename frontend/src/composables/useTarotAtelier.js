@@ -9,6 +9,7 @@ import { commitTarotReading, consultTarotOracle, offlineScreenplay, loadDailyOra
 import { attachReadingId, loadJournal, saveJournalEntry, clearJournal, removeJournalEntry, snapshotCards } from './useTarotJournal.js'
 import { shuffleDeck, rollReversed, positionLabel, VERDICT_META, TONE_META } from './useTarotDeck.js'
 
+import { useJournalReader } from './useJournalReader.js'
 import { useOracleIntake } from './useOracleIntake.js'
 import { boundary, reasonFor, silentLabel } from '../three/atelier/intake.js'
 import { knowledge } from '../three/atelier/oracleRules.js'
@@ -29,12 +30,31 @@ const whispers = {
   reading: '轻点桌上任意一张牌，我再为你细看它眼里的光。',
 }
 
+export function createReadingDownload(s, load = () => import('./tarotExport.js')) {
+  return async function downloadReading(entry, type) {
+    if (s.exporting || !entry) return
+    s.exporting = true
+    try {
+      const { exportReading } = await load()
+      const cards = entry.cards || []
+      const interpretation = entry.schema === 2
+        ? [...(entry.beats || []).map(b => b.text), entry.synthesis].filter(Boolean).join('\n\n') || entry.interpretation
+        : entry.interpretation
+      const drawn = entry === s.result && s.drawn?.length ? s.drawn : cards.map(card => ({
+        card: s.cards.find(c => c.name === card.name) || card, reversed: card.reversed,
+      }))
+      await exportReading({ ...entry, cards, interpretation }, drawn, type)
+    } catch { s.notice = '导出失败，请重试。' }
+    finally { s.exporting = false }
+  }
+}
+
 export function useTarotAtelier(props, root, canvas) {
   const router = useRouter()
   let director, listeners, unobserve, bounds, contextLost = false
   let engine, pendingReplay, shuffled, dailyRequest, session = 0, alive = true
   let prefetch, pendingResult, omitNarrative = false
-  let manualSpread = false, inspectionTimer
+  let manualSpread = false, inspectionTimer, restoreTimer, journalFallback
   const s = reactive({
     station: props.initialStation, ready: false, stage: 'loading', fallback: false,
     bgmState: 'locked', cue: 'consecrate', paused: false, aligning: false, muted: false, menu: false, hover: '', question: '', phase: 'listen', allow: true,
@@ -42,7 +62,7 @@ export function useTarotAtelier(props, root, canvas) {
     inVeil: computed(() => s.station === 'ritual' ? ['listen', 'frame', 'select'].includes(s.phase)
       : s.station === 'yesno' && !s.drawn.length),
     cards: [], spreads: [], spread: null, drawn: [], daily: null, selected: null,
-    journal: loadJournal(), result: null, expanded: false, busy: false, notice: '', exporting: false,
+    journalUnavailable: false, journal: loadJournal(), result: null, expanded: false, busy: false, notice: '', exporting: false,
     storyBeats: [], storyIndex: 0, fullScroll: false, revealCue: '',
     revealed: computed(() => s.drawn.filter(item => item.revealed).length),
     verdict: computed(() => VERDICT_META[s.result?.verdict]?.label || ''),
@@ -71,6 +91,11 @@ export function useTarotAtelier(props, root, canvas) {
       if (s.phase === 'reveal') return '翻开牌面 · ' + s.revealed + ' / ' + i
       return s.spread?.name_cn
     }),
+  })
+
+  const reader = s.reader = useJournalReader(s)
+  watch(() => reader.snapshot, state => {
+    if (s.ready && s.station === 'journal') engine?.setJournal(state)
   })
 
   const resetIntake = useOracleIntake(s, phase, spread => {
@@ -443,8 +468,10 @@ export function useTarotAtelier(props, root, canvas) {
   }
 
   function enter() {
+    if (s.station === 'journal' && contextLost && journalFallback) return journalFallback()
     if (!s.ready) return
     engine?.setStation(s.station)
+    if (s.station === 'journal') engine?.setJournal(reader.snapshot)
     if (s.station === 'daily') {
       engine?.setDailyCard(null)
       dailyRequest ??= loadDailyOracle()
@@ -465,7 +492,9 @@ export function useTarotAtelier(props, root, canvas) {
       s.drawn = entry.cards.map(c => ({ card: s.cards.find(x => x.name === c.name) || c, reversed: c.reversed, revealed: true }))
       s.phase = 'reading'
       engine?.replayJournalReading(spread, entry.cards)
-      if (entry.clarifier) engine?.showClarifier(entry.clarifier, false)
+      if (entry.clarifier?.card) {
+        engine?.showClarifier({ ...entry.clarifier, card_indices: entry.clarifier.card_indices ?? [] }, false)
+      }
       engine?.setTone(entry.tone)
       startStory()
     }
@@ -473,6 +502,7 @@ export function useTarotAtelier(props, root, canvas) {
 
   function select(kind, index) {
     if (s.menu) { s.menu = false; return }
+    if (s.station === 'journal') return reader.act(kind, index)
     if (s.station === 'overview') go(kind === 'master' ? 'ritual' : kind)
     else if (kind === 'preview' && s.phase === 'select' && index >= 0 && index < s.spread.card_count) {
       clearTimeout(inspectionTimer)
@@ -488,6 +518,7 @@ export function useTarotAtelier(props, root, canvas) {
 
   function onKey(e) {
     if (e.defaultPrevented || e.isComposing || s.composing || e.keyCode === 229) return
+    if (s.station === 'journal' && !s.menu && s.ready) return reader.key(e)
     if (s.phase === 'select' && !s.menu && !s.indexOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const editable = 'input, textarea, [contenteditable]'
       if (e.target?.matches?.(editable) || globalThis.document?.activeElement?.matches(editable)) return
@@ -504,7 +535,8 @@ export function useTarotAtelier(props, root, canvas) {
   }
 
   function changeJournal(id) {
-    if (!window.confirm(id ? '删除这条手记？' : '清空全部手记？此操作无法撤销。')) return
+    const action = id ? '删除这条手记？' : '清空全部手记？'
+    if (!window.confirm(action + '只会清除本机记录，无法撤销。服务器上的解读不受影响。')) return
     try {
       if (id) removeJournalEntry(id)
       else clearJournal()
@@ -512,24 +544,13 @@ export function useTarotAtelier(props, root, canvas) {
     } catch { s.notice = '无法更新手记，请检查浏览器存储权限。' }
   }
 
-  async function download(type) {
-    if (s.exporting || !s.result) return
-    s.exporting = true
-    try {
-      const { exportReading } = await import('./tarotExport.js')
-      const result = s.result
-      const interpretation = result.schema === 2
-        ? [...result.beats.map(b => b.text), result.synthesis].filter(Boolean).join('\n\n')
-        : result.interpretation
-      await exportReading({ ...result, interpretation }, s.drawn, type)
-    } catch { s.notice = '导出失败，请重试。' }
-    finally { s.exporting = false }
-  }
+  const downloadReading = createReadingDownload(s)
+  const download = type => downloadReading(s.result, type)
 
   Object.assign(s, {
     go, choose, shuffle, pick, pickNext, undo, reveal, revealAll, restart, turnDaily, askYesNo, consult,
     cycleSpread,
-    inspect, replay, changeJournal, download, stepStory, jumpStory, jumpStoryToCard,
+    inspect, replay, changeJournal, download, downloadReading, stepStory, jumpStory, jumpStoryToCard,
     replayStory: () => startStory(), closeStory, reopenStory, setSpeaking,
     triggerSpeakPulse(last) { engine?.triggerSpeakPulse(last) },
     skipShuffle() { if (s.phase === 'shuffle') engine?.skipShuffle() },
@@ -544,6 +565,7 @@ export function useTarotAtelier(props, root, canvas) {
 
   watch(() => props.initialStation, id => {
     reset()
+    reader.reset()
     s.station = id
     enter()
   })
@@ -558,6 +580,9 @@ export function useTarotAtelier(props, root, canvas) {
 
   onMounted(() => {
     director = createAtelierAudio({ bgmUrl, onState: value => { s.bgmState = value } })
+    // Prepare the noise buffers under the loading curtain on a direct link.
+    // Music and room audio still require a user gesture.
+    if (s.station === 'journal') director.prepare()
     s.muted = director.isMuted()
     s.bgmState = director.state()
     listeners = new AbortController()
@@ -573,6 +598,9 @@ export function useTarotAtelier(props, root, canvas) {
         engine?.setDialogueBounds(value)
       })
     }
+    window.addEventListener('storage', event => {
+      if (!event.key || event.key === 'tarot_journal_v1') s.journal = loadJournal()
+    }, { signal: listeners.signal })
     window.addEventListener('keydown', onKey)
     loadTarotCatalog().then(({ cards, spreads }) => {
       if (!alive) return
@@ -586,7 +614,12 @@ export function useTarotAtelier(props, root, canvas) {
     function fallback(error) {
       if (!alive) return
       console.warn('ARCANA WebGL', error)
+      clearTimeout(restoreTimer)
+      journalFallback = null
+      engine?.dispose()
       engine = null
+      contextLost = false
+      syncPause()
       s.fallback = s.ready = true
       s.stage = 'fallback'
       enter()
@@ -608,7 +641,19 @@ export function useTarotAtelier(props, root, canvas) {
           streamed(ok) { if (alive) s.stage = ok ? '1' : 'partial' },
           ceremonyDone, revealed, cycleSpread,
           ceremonyCue: kind => { s.cue = kind },
-          contextLost: value => { contextLost = value; syncPause() },
+          bookMissing() { s.journalUnavailable = true },
+          contextLost(value) {
+            if (contextLost !== value) {
+              clearTimeout(restoreTimer)
+              journalFallback = null
+              if (value) restoreTimer = setTimeout(() => {
+                journalFallback = () => fallback('WebGL context unavailable')
+                if (s.station === 'journal') journalFallback()
+              }, 4000)
+            }
+            contextLost = value
+            syncPause()
+          },
           select, hover: id => { s.hover = id }, error: fallback,
         }, s.station, director)
         if (s.spreads.length) engine.setSpreads(s.spreads)
@@ -618,6 +663,7 @@ export function useTarotAtelier(props, root, canvas) {
 
   onBeforeUnmount(() => {
     alive = false
+    clearTimeout(restoreTimer)
     reset()
     window.removeEventListener('keydown', onKey)
     listeners.abort()
