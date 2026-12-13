@@ -2,6 +2,11 @@
 
 ## 2026-12-13
 
+### Added — ARCANA「星象启示」B+C 档 3D 过场演出与「烛下手记」3D 书页渲染
+- **AI 等待期「星象启示」B+C 档 3D 过场与流式承接**：新增 `invocationScript.js`、`invocationEffects.js`、`InvocationCinema.vue`；常规牌阵运行 B 档三幕演出（守烛静焰、群牌升空 14–29 cm、三重黄铜星盘、真实牌间关系金丝、双螺旋星尘、LZQ 镜片闪光与落牌金色冲击波），凯尔特十字与 ≥3 张全大阿卡纳自动升级 C 档「星穹大典」（立体天球仪与星冠金弧）；后端 `narrator.py` 仅在初始 `diagnostics` NDJSON 包附带 `invocation.links`（不改规范文档与签名）；补齐 Living Hold 星辰悬停、首句就绪 160 ms「略过 ›」、稳定段落标签、独立 1.2 秒减少动态溶解与四处伴随演出（补牌、是非天平、每日浑天仪合相、烛下续谈）。
+- **「烛下手记」直接渲染到 3D 弯曲书页**：移除右侧深色悬浮框，零新增 GLB 字节复用 `station-lectern.glb` 现有 `Codex` 曲面书页与 UV，新增 `journalBook3D.js`、`journalShaders.js`、`journalPainter.js`、`journalFraming.js`、`useJournalReader.js`、`JournalControls.vue`、`JournalFolio.vue`；支持左页目录/右页微缩牌阵正文渲染、0 新增绘制调用的物理 3D 卷页翻书与羊皮纸翻页声、Shader 悬停晕染（0 空闲纹理上传）、离席自动淡去隐私恢复拉丁星图、手机端单页近景镜头（390px 约 352px 宽、320px 约 283px 宽）以及手记直达「重温星象」零 AI 消耗重演。
+- **独立域名与默念模式修正**：上线 `tarot.lzqqq.org` 独立域名（Let's Encrypt 证书、`www.lzqqq.org/tarot*` 301 跳转与宿主感知路由），修正默念模式空泛结语与残留「来信」措辞。
+
 ### Added & Improved — ARCANA 塔罗占卜师 v3 规则重构、抽牌前梳理与 3D 场景精修
 - **确定性 RWS 塔罗规则引擎与 78 牌视觉库**：新增 `backend/oracle/engine/` 与 `backend/oracle/knowledge/`（78 张牌逐张核验 RWS 原画锚点、12 牌阵语义图、元素生克、数字/宫廷共鸣、四态情景逆位、是非动作极性计分与问题分诊），根治旧版 51/53 牌位丢失、暴力截断、正位误提逆位、离线/在线每日牌哈希不一致等 13 项缺陷。
 - **Schema v3 三层解读与 NDJSON 流式输出**：拆分翻牌视觉锚点、桌边电影字幕（含 2–3 张牌间金丝连线聚光）与独立长文手记；新增 `POST /api/tarot/divine-stream/` 与 `deploy/nginx.conf` 独立无缓冲规则，并迁移 `Reading.reading_document` JSONField + `revision` + 非空 `session_key` 唯一约束；Haiku 5.5 关闭外置推理搭配结构化计划，中位首字幕 1.32 秒。
