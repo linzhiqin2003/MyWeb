@@ -7,6 +7,7 @@
 - **后端全文搜索升级（`backend/api/blog_search.py` + `GET /api/blog/posts/search/`）**：支持中英文混合多关键词与引号短语、AND 匹配自动降级 OR、标题/分类/标签/摘要/正文加权相关性排序、正文命中上下文片段提取与分页，草稿严格受 `X-Chef-Token` 隔离；前端 `BlogSearchModal.vue` 接入防抖 + `AbortController` 后端检索并安全高亮命中词。
 - **文章阅读页重构（`BlogPostView.vue` + `BlogCoverArt.vue`）**：采用 OpenAI/Anthropic 居中大标题、宽幅黑白几何线描动态头图（一次性 architectural line-draw + 60fps 极缓轨道/浮移 GPU 动效，支持 `prefers-reduced-motion`）与桌面端三栏对称编辑版式（左侧吸顶实时 SVG 进度环/字数/元信息/复制链接/回到顶部、中央 680px 沉浸正文与菱形收尾印记、右侧交互式吸顶目录联动），修复吸顶标题与正文主标题重叠问题，补齐代码块一键复制、重复 `# H1` 剥离与摘要 Markdown 清洗（`blogFormat.js` + 单元测试），彻底去除全站「技术博客」单一限定文案与 emoji 残留。
 - **新增本地博客 MCP 服务（`mcp-server/blog_mcp.py`）**：基于 FastMCP 实现 10 个扁平参数工具（文章增删改查、分类/标签自动创建与管理、图片/封面上传，自动 `X-Chef-Token` 登录与过期重登），凭据隔离在 `~/.config/myweb-blog-mcp/env`（`600` 权限），同步注册至 Antigravity、Claude Code 与 Codex；修复 `BlogPost.save()` 同名标题 slug 唯一冲突，备份并清空本地与线上旧博客数据。
+- **定制全站 SVG Favicon（`frontend/public/favicon.svg`）**：替换原版通用 `L` 蓝点方块，按站点个人形象重绘无框钟形渔夫帽（标志性白缝线）+ 圆框眼镜 + 右镜塔罗古金星芒与微笑矢量图标，内置 `prefers-color-scheme` 深浅浏览器标签栏自动反色并更新缓存版本号至 `?v=3`。
 - **登录页复古像素 OS 重构（`AuthView.vue`）**：移除旧版暗紫渐变卡片，改为 Classic Pixel OS（暖灰点阵桌面 + 经典菜单栏 + 像素快捷图标 + 可拖拽/可收起横纹标题栏登录窗 + 文件夹式登录/注册页签）；接入真实像素头像状态机（悬停/邮箱挥手、输密码闭眼回避、打字轻脉动、报错惊讶+像素震动、成功举手庆祝+星点特效、等宽打字机状态栏、开机线框展开动画与全视口自适应 Google 登录框）。
 
 ## 2026-12-13
