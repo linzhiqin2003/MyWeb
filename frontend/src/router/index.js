@@ -146,7 +146,7 @@ const mainHostRoutes = [
       path: '/blog',
       name: 'blog',
       component: BlogListView,
-      meta: { title: '技术博客 | LZQ' }
+      meta: { public: true, title: 'Blog | LZQ' }
     },
     {
       path: '/blog/studio',
@@ -170,7 +170,7 @@ const mainHostRoutes = [
       path: '/blog/:slug',
       name: 'blog-post',
       component: BlogPostView,
-      meta: { title: '博客文章 | LZQ' }
+      meta: { public: true, title: 'Blog | LZQ' }
     },
 
     // ========================================

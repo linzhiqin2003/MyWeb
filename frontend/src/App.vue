@@ -237,8 +237,8 @@ const handleFullLogout = () => {
           <div class="flex flex-col sm:flex-row items-center gap-1 sm:gap-2 text-stone-400">
             <div class="flex items-center gap-1">
               <span>也逛逛</span>
-              <router-link to="/blog" class="text-stone-600 hover:text-purple-600 transition-colors font-medium underline underline-offset-2 decoration-stone-300 hover:decoration-purple-400">
-                我的技术博客
+              <router-link to="/blog" class="text-stone-600 hover:text-stone-900 transition-colors font-medium underline underline-offset-2 decoration-stone-300 hover:decoration-stone-500">
+                我的博客
               </router-link>
               <span>？</span>
             </div>

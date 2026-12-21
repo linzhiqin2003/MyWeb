@@ -1,655 +1,788 @@
 <script setup>
-import { ref, onMounted, computed, onUnmounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import API_BASE_URL from '../config/api'
-import KnowledgeGraph from '../components/blog/KnowledgeGraph.vue'
+import {
+  formatBlogDate,
+  getDisplaySummary,
+  partitionBlogPosts,
+  pickArtworkVariant,
+} from '../utils/blogFormat'
+import BlogCoverArt from '../components/blog/BlogCoverArt.vue'
+import BlogSearchModal from '../components/blog/BlogSearchModal.vue'
 
+const route = useRoute()
 const router = useRouter()
+
 const posts = ref([])
-const tags = ref([])
 const categories = ref([])
-const stats = ref({ total_posts: 0, total_views: 0, total_tags: 0 })
+const tags = ref([])
 const loading = ref(true)
-const selectedCategory = ref('')
-const searchQuery = ref('')
-const viewMode = ref(localStorage.getItem('blog_view_mode') || 'graph')
-const graphData = ref({ nodes: [], edges: [] })
+const loadError = ref('')
 
-const setViewMode = (mode) => {
-  viewMode.value = mode
-  localStorage.setItem('blog_view_mode', mode)
-  setupScrollAnimation()
-}
+// Single-axis active filters: category slug, tag name, or year string
+const selectedCategory = ref(typeof route.query.category === 'string' ? route.query.category : '')
+const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
+const selectedYear = ref(typeof route.query.year === 'string' ? route.query.year : '')
+const searchOpen = ref(false)
 
-// 主题切换 (dark / light)
-const isDarkTheme = ref(localStorage.getItem('blog_theme') !== 'light')
+const visibleCategories = computed(() =>
+  categories.value.filter((cat) => (cat.post_count ?? 0) > 0)
+)
 
-const toggleTheme = () => {
-  isDarkTheme.value = !isDarkTheme.value
-  localStorage.setItem('blog_theme', isDarkTheme.value ? 'dark' : 'light')
-  
-  // 主题切换后，确保所有已在视口内的 scroll-reveal 元素保持可见
-  nextTick(() => {
-    document.querySelectorAll('.scroll-reveal').forEach(el => {
-      el.classList.add('revealed')
-    })
-  })
-}
+const visibleTags = computed(() =>
+  tags.value.filter((tag) => (tag.post_count ?? 0) > 0)
+)
 
-// 滚动动画观察器
-let observer = null
-const setupScrollAnimation = () => {
-  nextTick(() => {
-    observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('revealed')
-          observer.unobserve(entry.target)
-        }
-      })
-    }, {
-      threshold: 0.1,
-      rootMargin: '0px 0px -50px 0px'
-    })
-    
-    document.querySelectorAll('.scroll-reveal').forEach(el => {
-      observer.observe(el)
-    })
-  })
-}
-
-onUnmounted(() => {
-  if (observer) {
-    observer.disconnect()
+const availableYears = computed(() => {
+  const counts = new Map()
+  for (const p of posts.value) {
+    const raw = p.published_at || p.created_at
+    if (!raw) continue
+    const y = String(new Date(raw).getFullYear())
+    if (!/^\d{4}$/.test(y)) continue
+    counts.set(y, (counts.get(y) || 0) + 1)
   }
+  return Array.from(counts.entries())
+    .sort((a, b) => Number(b[0]) - Number(a[0]))
+    .map(([year, count]) => ({ year, count }))
 })
 
-// 默认封面渐变色
-const defaultCovers = [
-  'from-violet-500 via-purple-500 to-fuchsia-500',
-  'from-cyan-500 via-blue-500 to-indigo-500',
-  'from-emerald-500 via-teal-500 to-cyan-500',
-  'from-orange-500 via-amber-500 to-yellow-500',
-  'from-rose-500 via-pink-500 to-purple-500',
-  'from-slate-600 via-slate-700 to-slate-800',
-]
+const hasActiveFilter = computed(
+  () => Boolean(selectedCategory.value || selectedTag.value || selectedYear.value)
+)
 
-const getDefaultCover = (index) => defaultCovers[index % defaultCovers.length]
+const filteredPosts = computed(() => {
+  let list = posts.value
+  if (selectedCategory.value) {
+    list = list.filter((p) => p.category?.slug === selectedCategory.value)
+  }
+  if (selectedTag.value) {
+    list = list.filter((p) => (p.tags || []).some((t) => t.name === selectedTag.value))
+  }
+  if (selectedYear.value) {
+    list = list.filter((p) => {
+      const raw = p.published_at || p.created_at
+      return raw ? String(new Date(raw).getFullYear()) === selectedYear.value : false
+    })
+  }
+  return list
+})
 
-// 获取博客文章
-const fetchPosts = async () => {
+const partitioned = computed(() => partitionBlogPosts(filteredPosts.value))
+const galleryPosts = computed(() => partitioned.value.galleryPosts)
+const listPosts = computed(() => partitioned.value.listPosts)
+
+const mobileLeadPost = computed(() => galleryPosts.value[0] || null)
+const mobileListPosts = computed(() => {
+  if (!mobileLeadPost.value) return []
+  return filteredPosts.value.filter((p) => p.id !== mobileLeadPost.value.id)
+})
+
+const galleryVariantMap = computed(() => {
+  const used = new Set()
+  const map = new Map()
+  for (const post of galleryPosts.value) {
+    let v = pickArtworkVariant(post, 6)
+    let guard = 0
+    while (used.has(v) && guard < 6) {
+      v = (v + 1) % 6
+      guard++
+    }
+    used.add(v)
+    map.set(post.id, v)
+  }
+  return map
+})
+
+const currentCategoryObj = computed(() =>
+  categories.value.find((c) => c.slug === selectedCategory.value) || null
+)
+
+const pageHeading = computed(() => {
+  if (currentCategoryObj.value) return currentCategoryObj.value.name
+  if (selectedTag.value) return `# ${selectedTag.value}`
+  if (selectedYear.value) return selectedYear.value
+  return 'Blog'
+})
+
+const fetchInitialData = async () => {
+  loading.value = true
+  loadError.value = ''
   try {
-    loading.value = true
-    let url = `${API_BASE_URL}/api/blog/posts/`
-    const params = new URLSearchParams()
-    
-    if (selectedCategory.value) {
-      params.append('category', selectedCategory.value)
+    const [postsRes, catsRes, tagsRes] = await Promise.all([
+      axios.get(`${API_BASE_URL}/api/blog/posts/`),
+      axios.get(`${API_BASE_URL}/api/blog/categories/`),
+      axios.get(`${API_BASE_URL}/api/blog/tags/`),
+    ])
+    posts.value = Array.isArray(postsRes.data) ? postsRes.data : []
+    categories.value = Array.isArray(catsRes.data) ? catsRes.data : []
+    tags.value = Array.isArray(tagsRes.data) ? tagsRes.data : []
+    if (
+      selectedCategory.value &&
+      !categories.value.some((c) => c.slug === selectedCategory.value)
+    ) {
+      selectedCategory.value = ''
     }
-    if (searchQuery.value) {
-      params.append('search', searchQuery.value)
-    }
-    
-    if (params.toString()) {
-      url += `?${params.toString()}`
-    }
-    
-    const response = await axios.get(url)
-    posts.value = response.data
-  } catch (error) {
-    console.error('Failed to fetch posts', error)
+  } catch (err) {
+    console.error('Failed to load blog data', err)
+    loadError.value = '文章列表加载失败，请稍后重试。'
   } finally {
     loading.value = false
-    // 数据加载完成后设置滚动动画
-    setupScrollAnimation()
   }
 }
 
-// 获取标签列表
-const fetchTags = async () => {
-  try {
-    const response = await axios.get(`${API_BASE_URL}/api/blog/tags/`)
-    tags.value = response.data
-  } catch (error) {
-    console.error('Failed to fetch tags', error)
+const clearFilters = () => {
+  selectedCategory.value = ''
+  selectedTag.value = ''
+  selectedYear.value = ''
+  if (Object.keys(route.query).length > 0) {
+    router.replace({ path: '/blog' })
   }
 }
 
-// 获取分类列表
-const fetchCategories = async () => {
-  try {
-    const response = await axios.get(`${API_BASE_URL}/api/blog/categories/`)
-    categories.value = response.data
-  } catch (error) {
-    console.error('Failed to fetch categories', error)
+const selectCategory = (slug) => {
+  if (selectedCategory.value === slug) {
+    clearFilters()
+    return
+  }
+  selectedCategory.value = slug
+  selectedTag.value = ''
+  selectedYear.value = ''
+  router.replace({ path: '/blog', query: { category: slug } })
+}
+
+const selectTag = (tagName) => {
+  if (selectedTag.value === tagName) {
+    clearFilters()
+    return
+  }
+  selectedCategory.value = ''
+  selectedTag.value = tagName
+  selectedYear.value = ''
+  router.replace({ path: '/blog', query: { tag: tagName } })
+}
+
+const selectYear = (year) => {
+  if (selectedYear.value === year) {
+    clearFilters()
+    return
+  }
+  selectedCategory.value = ''
+  selectedTag.value = ''
+  selectedYear.value = year
+  router.replace({ path: '/blog', query: { year } })
+}
+
+const onGlobalKeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    searchOpen.value = !searchOpen.value
   }
 }
 
-// 获取统计信息
-const fetchStats = async () => {
-  try {
-    const response = await axios.get(`${API_BASE_URL}/api/blog/posts/stats/`)
-    stats.value = response.data
-  } catch (error) {
-    console.error('Failed to fetch stats', error)
+watch(
+  () => [route.query.category, route.query.tag, route.query.year],
+  ([cat, tag, year]) => {
+    selectedCategory.value = typeof cat === 'string' ? cat : ''
+    selectedTag.value = typeof tag === 'string' ? tag : ''
+    selectedYear.value = typeof year === 'string' ? year : ''
   }
-}
+)
 
 onMounted(() => {
-  fetchPosts()
-  fetchTags()
-  fetchCategories()
-  fetchStats()
-  fetchAllPosts()
+  document.body.style.backgroundColor = '#ffffff'
+  fetchInitialData()
+  window.addEventListener('keydown', onGlobalKeydown)
 })
 
-// 获取图谱数据
-const fetchGraph = async (categorySlug) => {
-  try {
-    const resp = await axios.get(`${API_BASE_URL}/api/blog/posts/graph/?category=${categorySlug}`)
-    graphData.value = resp.data
-  } catch (e) {
-    console.error('Failed to fetch graph', e)
-  }
-}
-
-// 打开/关闭文件夹
-const openCategory = (slug) => {
-  selectedCategory.value = slug
-  fetchPosts()
-  fetchGraph(slug)
-}
-
-const closeCategory = () => {
-  selectedCategory.value = ''
-  fetchPosts()
-}
-
-// 搜索后也要重建动画
-const handleSearchAndAnimate = () => {
-  handleSearch()
-}
-
-// 搜索 + 智能补全
-const allPosts = ref([])  // 全部文章缓存，用于搜索补全
-const fetchAllPosts = async () => {
-  try {
-    const response = await axios.get(`${API_BASE_URL}/api/blog/posts/`)
-    allPosts.value = response.data
-  } catch (e) { /* ignore */ }
-}
-const searchSuggestions = computed(() => {
-  if (!searchQuery.value || searchQuery.value.length < 1) return []
-  const q = searchQuery.value.toLowerCase()
-  return allPosts.value
-    .filter(p => p.title.toLowerCase().includes(q) || (p.summary && p.summary.toLowerCase().includes(q)))
-    .slice(0, 5)
+onUnmounted(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
 })
-const showSuggestions = ref(false)
-
-const handleSearch = () => {
-  showSuggestions.value = false
-  fetchPosts()
-}
-
-const selectSuggestion = (slug) => {
-  showSuggestions.value = false
-  router.push(`/blog/${slug}`)
-}
-
-// 格式化日期
-const formatDate = (dateStr) => {
-  if (!dateStr) return ''
-  const date = new Date(dateStr)
-  return date.toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  })
-}
-
-// 精选文章（仅在未打开文件夹时显示）
-const featuredPosts = computed(() => posts.value.filter(p => p.is_featured).slice(0, 3))
-const regularPosts = computed(() => posts.value.filter(p => !p.is_featured || featuredPosts.value.length === 0))
-
-// 当前打开的文件夹信息
-const currentCategory = computed(() => categories.value.find(c => c.slug === selectedCategory.value))
-
-// 未归类文章
-const uncategorizedPosts = computed(() => posts.value.filter(p => !p.category))
 </script>
 
 <template>
-  <div :class="[
-    'min-h-screen font-sans transition-colors duration-500',
-    isDarkTheme ? 'bg-[#0a0a0f] text-slate-100' : 'bg-[#fcfbf7] text-slate-800'
-  ]">
-    <!-- 独立导航栏 -->
-    <header :class="[
-      'fixed top-0 left-0 right-0 z-50 backdrop-blur-xl border-b transition-colors duration-500',
-      isDarkTheme ? 'bg-[#0a0a0f]/80 border-white/5' : 'bg-[#fcfbf7]/90 border-amber-200/30'
-    ]">
-      <div class="container mx-auto px-4 md:px-6">
-        <div class="flex items-center justify-between h-16 md:h-20">
-          <!-- Left: Back Button + Logo -->
-          <div class="flex items-center gap-3">
-            <!-- 返回主页 -->
-            <router-link 
-              to="/" 
-              :class="[
-                'w-9 h-9 rounded-lg flex items-center justify-center transition-all group',
-                isDarkTheme ? 'bg-white/10 hover:bg-white/20 text-slate-400 hover:text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-violet-600'
-              ]"
-              title="返回首页"
-            >
-              <svg class="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
-              </svg>
-            </router-link>
-            
-            <!-- Logo -->
-          <router-link to="/blog" class="flex items-center gap-3 group">
-            <div :class="['w-10 h-10 rounded-xl flex items-center justify-center transition-shadow', isDarkTheme ? 'bg-white/10 group-hover:bg-white/15' : 'bg-slate-100 group-hover:bg-slate-200']">
-              <svg class="w-5 h-5" :class="isDarkTheme ? 'text-violet-400' : 'text-slate-800'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-              </svg>
-            </div>
-            <div class="hidden sm:block">
-              <h1 :class="['text-lg font-bold transition-colors tracking-tight', isDarkTheme ? 'text-white group-hover:text-violet-300' : 'text-slate-800 group-hover:text-slate-600']">LZQ's Tech Blog</h1>
-              <p :class="['text-xs', isDarkTheme ? 'text-slate-500' : 'text-slate-500']">技术沉淀 · 持续进化</p>
-            </div>
+  <div class="blog-shell min-h-screen bg-white text-[#0A0A0A]">
+    <!-- Mobile & Tablet Sticky Header (< 1024px) -->
+    <header class="lg:hidden sticky top-0 z-40 border-b border-[#EBEBEB] bg-white/95 backdrop-blur-md">
+      <div class="flex items-center justify-between h-14 px-4 sm:px-6">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <router-link
+            to="/"
+            class="text-[17px] font-semibold tracking-[-0.03em] transition-opacity hover:opacity-70"
+          >
+            LZQ
           </router-link>
-          </div>
-          
-          <!-- 导航链接 -->
-          <nav class="flex items-center gap-2 md:gap-4">
-            <!-- 主题切换按钮 -->
-            <button 
-              @click="toggleTheme"
-              :class="[
-                'flex items-center justify-center w-9 h-9 rounded-lg transition-all',
-                isDarkTheme ? 'text-slate-400 hover:text-white hover:bg-white/10' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
-              ]"
-              :title="isDarkTheme ? '切换为亮色模式' : '切换为暗色模式'"
-            >
-              <!-- 太阳图标 (亮色) -->
-              <svg v-if="isDarkTheme" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-              </svg>
-              <!-- 月亮图标 (暗色) -->
-              <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-              </svg>
-            </button>
-            
-            <router-link 
-              to="/kitchen" 
-              :class="[
-                'hidden md:flex items-center gap-2 text-sm transition-colors px-3 py-2 rounded-lg',
-                isDarkTheme ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              ]"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
-              </svg>
-              私人厨房
-            </router-link>
-            <a
-              href="https://github.com/linzhiqin2003" 
-              target="_blank"
-              :class="[
-                'flex items-center gap-2 text-sm transition-colors px-3 py-2 rounded-lg',
-                isDarkTheme ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              ]"
-            >
-              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-              </svg>
-              <span class="hidden sm:inline">GitHub</span>
-            </a>
-          </nav>
+          <span class="text-[15px] text-[#D4D4D8] select-none" aria-hidden="true">/</span>
+          <button
+            type="button"
+            class="text-[16px] font-medium tracking-[-0.02em] transition-opacity hover:opacity-70"
+            @click="clearFilters"
+          >
+            Blog
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#E2E2E6] bg-[#FAFAFB] text-[13px] text-[#3F3F46] hover:border-[#BDBDC4] hover:text-[#0A0A0A] transition-colors"
+            aria-label="搜索文章"
+            @click="searchOpen = true"
+          >
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <span>搜索</span>
+          </button>
+
+          <a
+            href="https://github.com/linzhiqin2003"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="w-9 h-9 flex items-center justify-center rounded-lg text-[#52525B] hover:text-[#0A0A0A] hover:bg-black/[0.04] transition-colors"
+            aria-label="GitHub"
+            title="GitHub"
+          >
+            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+            </svg>
+          </a>
         </div>
       </div>
+
+      <!-- Mobile Horizontal Category Tab Bar (shown only when categories exist) -->
+      <nav
+        v-if="visibleCategories.length > 0"
+        class="blog-mobile-tabs flex items-center gap-5 px-4 sm:px-6 overflow-x-auto"
+        aria-label="博客分类"
+      >
+        <button
+          type="button"
+          class="blog-mobile-tab relative shrink-0 py-2.5 text-[13.5px] transition-colors whitespace-nowrap"
+          :class="!hasActiveFilter ? 'text-[#0A0A0A] font-medium' : 'text-[#6E6E73] hover:text-[#0A0A0A]'"
+          :aria-current="!hasActiveFilter ? 'page' : undefined"
+          @click="clearFilters"
+        >
+          全部文章
+          <span v-if="!hasActiveFilter" class="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#0A0A0A]" />
+        </button>
+
+        <button
+          v-for="cat in visibleCategories"
+          :key="cat.id"
+          type="button"
+          class="blog-mobile-tab relative shrink-0 py-2.5 text-[13.5px] transition-colors whitespace-nowrap"
+          :class="selectedCategory === cat.slug ? 'text-[#0A0A0A] font-medium' : 'text-[#6E6E73] hover:text-[#0A0A0A]'"
+          :aria-current="selectedCategory === cat.slug ? 'page' : undefined"
+          @click="selectCategory(cat.slug)"
+        >
+          {{ cat.name }}
+          <span v-if="selectedCategory === cat.slug" class="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#0A0A0A]" />
+        </button>
+      </nav>
     </header>
-    
-    <!-- 主内容区域 -->
-    <main class="pt-16 md:pt-20 min-h-[calc(100vh-4rem)]">
-      <!-- 博客头部 Hero Section -->
-      <div class="relative overflow-hidden">
-        <!-- 暗色背景 -->
-        <div v-if="isDarkTheme" class="absolute inset-0 bg-[#0a0a0f]">
-          <!-- 渐变光晕 -->
-          <div class="absolute top-0 left-1/4 w-[500px] h-[500px] bg-violet-600/20 rounded-full blur-[120px] animate-pulse-slow"></div>
-          <div class="absolute bottom-0 right-1/4 w-[400px] h-[400px] bg-fuchsia-600/15 rounded-full blur-[100px] animate-pulse-slow animation-delay-2000"></div>
-          <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-600/10 rounded-full blur-[150px]"></div>
-          <!-- 星星点缀 -->
-          <div class="absolute inset-0 overflow-hidden">
-            <div class="stars"></div>
-          </div>
-          <!-- 网格 -->
-          <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]"></div>
-        </div>
-        <!-- 亮色背景 -->
-        <div v-else class="absolute inset-0 bg-[#fcfbf7]">
-          <div class="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-amber-300/40 to-transparent"></div>
-        </div>
-        
-        <div class="relative px-4 md:px-6 lg:px-8 py-12 md:py-32">
-          <div class="container mx-auto text-center">
-            <!-- 副品牌 -->
-            <div :class="['text-sm tracking-[0.3em] uppercase mb-8 animate-fade-in', isDarkTheme ? 'text-slate-500' : 'text-amber-700/60']">
-              Code · Think · Share
-            </div>
-            
-            <!-- 标题 -->
-            <h1 class="text-3xl sm:text-5xl md:text-7xl font-black mb-6 animate-fade-in-up tracking-tight">
-              <span :class="[
-                'bg-clip-text text-transparent',
-                isDarkTheme ? 'bg-gradient-to-r from-white via-violet-200 to-fuchsia-200' : 'bg-gradient-to-r from-slate-700 via-slate-600 to-slate-700'
-              ]">
-                技术博客
-              </span>
-            </h1>
-            
-            <!-- 副标题 -->
-            <p :class="[
-              'text-lg md:text-xl max-w-2xl mx-auto mb-12 leading-relaxed animate-fade-in-up animation-delay-200',
-              isDarkTheme ? 'text-slate-400' : 'text-slate-600'
-            ]">
-              记录学习历程，分享技术心得<br class="hidden md:block">
-              探索编程世界的无限可能
+
+    <!-- Desktop Two-Zone OpenAI Editorial Layout -->
+    <div class="flex min-h-screen">
+      <!-- Fixed Narrow Left Rail (>= 1024px) -->
+      <aside class="hidden lg:block w-[236px] shrink-0 self-stretch border-r border-[#ECECEE] bg-white">
+        <div class="sticky top-0 h-screen flex flex-col justify-between px-7 py-9 overflow-y-auto blog-rail-scroll">
+          <div>
+            <!-- Brand Wordmark + Quiet Editorial Descriptor -->
+            <router-link
+              to="/"
+              class="inline-block text-[22px] font-semibold tracking-[-0.035em] leading-none transition-opacity hover:opacity-70"
+            >
+              LZQ
+            </router-link>
+            <p class="mt-2.5 text-[12.5px] leading-relaxed text-[#71717A]">
+              随笔、思考与技术笔记
             </p>
-            
-            <!-- 统计信息 -->
-            <div class="flex justify-center gap-6 md:gap-12 animate-fade-in-up animation-delay-400">
-              <div class="group">
-                <div class="relative">
-                  <div v-if="isDarkTheme" class="absolute inset-0 bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition-opacity"></div>
-                  <div :class="[
-                    'relative rounded-2xl px-6 md:px-8 py-4 md:py-5 border',
-                    isDarkTheme ? 'backdrop-blur-md bg-white/5 border-white/10' : 'bg-white/60 border-slate-200/60 shadow-sm'
-                  ]">
-                    <div :class="['text-3xl md:text-4xl font-bold mb-1', isDarkTheme ? 'text-white' : 'text-slate-700']">{{ stats.total_posts }}</div>
-                    <div :class="['text-xs md:text-sm uppercase tracking-wider', isDarkTheme ? 'text-slate-400' : 'text-slate-400']">篇文章</div>
-                  </div>
-                </div>
-              </div>
-              <div class="group">
-                <div class="relative">
-                  <div v-if="isDarkTheme" class="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition-opacity"></div>
-                  <div :class="[
-                    'relative rounded-2xl px-6 md:px-8 py-4 md:py-5 border',
-                    isDarkTheme ? 'backdrop-blur-md bg-white/5 border-white/10' : 'bg-white/60 border-slate-200/60 shadow-sm'
-                  ]">
-                    <div :class="['text-3xl md:text-4xl font-bold mb-1', isDarkTheme ? 'text-white' : 'text-slate-700']">{{ stats.total_views }}</div>
-                    <div :class="['text-xs md:text-sm uppercase tracking-wider', isDarkTheme ? 'text-slate-400' : 'text-slate-400']">次阅读</div>
-                  </div>
-                </div>
-              </div>
-              <div class="group">
-                <div class="relative">
-                  <div v-if="isDarkTheme" class="absolute inset-0 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition-opacity"></div>
-                  <div :class="[
-                    'relative rounded-2xl px-6 md:px-8 py-4 md:py-5 border',
-                    isDarkTheme ? 'backdrop-blur-md bg-white/5 border-white/10' : 'bg-white/60 border-slate-200/60 shadow-sm'
-                  ]">
-                    <div :class="['text-3xl md:text-4xl font-bold mb-1', isDarkTheme ? 'text-white' : 'text-slate-700']">{{ stats.total_tags }}</div>
-                    <div :class="['text-xs md:text-sm uppercase tracking-wider', isDarkTheme ? 'text-slate-400' : 'text-slate-400']">个标签</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      
 
-      <!-- 内容区域 -->
-      <div :class="['min-h-[50vh] transition-colors duration-500', isDarkTheme ? 'bg-[#0f0f15]' : 'bg-[#faf9f4]']">
-        <div class="container mx-auto px-4 py-12">
-          <!-- 加载状态 -->
-          <div v-if="loading" class="flex flex-col justify-center items-center py-20">
-            <div class="relative w-16 h-16">
-              <div :class="['absolute inset-0 border-4 rounded-full', isDarkTheme ? 'border-violet-500/20' : 'border-violet-300']"></div>
-              <div class="absolute inset-0 border-4 border-violet-500 rounded-full border-t-transparent animate-spin"></div>
-            </div>
-            <p :class="['mt-4', isDarkTheme ? 'text-slate-500' : 'text-slate-600']">加载中...</p>
-          </div>
+            <!-- Primary Index Navigation -->
+            <nav class="mt-9 flex flex-col gap-2.5" aria-label="博客目录">
+              <button
+                type="button"
+                class="flex items-baseline justify-between gap-3 text-left text-[14px] leading-snug py-0.5 transition-colors"
+                :class="!hasActiveFilter ? 'text-[#0A0A0A] font-semibold' : 'text-[#6E6E73] hover:text-[#0A0A0A]'"
+                @click="clearFilters"
+              >
+                <span>全部文章</span>
+                <span class="font-mono text-[11.5px] tabular-nums text-[#A1A1AA]">
+                  {{ posts.length }}
+                </span>
+              </button>
 
-          <template v-else>
-            <!-- 搜索栏（始终显示，不在文件夹内时） -->
-            <div v-if="!selectedCategory" class="scroll-reveal mb-10 max-w-lg mx-auto">
-                <div class="relative">
-                  <input
-                    v-model="searchQuery"
-                    @keyup.enter="handleSearch"
-                    @focus="showSuggestions = true"
-                    @blur="setTimeout(() => showSuggestions = false, 200)"
-                    type="text"
-                    placeholder="搜索文章..."
-                    :class="[
-                      'w-full pl-11 pr-4 py-3 border rounded-xl focus:outline-none transition-all text-sm',
-                      isDarkTheme
-                        ? 'bg-white/5 border-white/10 text-white placeholder-slate-500 focus:border-white/20 focus:shadow-lg focus:shadow-white/5'
-                        : 'bg-[#faf7ef] border-amber-200/40 text-slate-800 placeholder-slate-400 shadow-sm focus:border-amber-300/60 focus:shadow-lg focus:shadow-amber-200/20'
-                    ]"
-                  />
-                  <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                  <!-- 补全下拉 -->
-                  <div
-                    v-if="showSuggestions && searchSuggestions.length > 0"
-                    :class="[
-                      'absolute top-full left-0 right-0 mt-2 rounded-xl border overflow-hidden z-50 shadow-xl',
-                      isDarkTheme ? 'bg-[#16161f] border-white/10' : 'bg-white border-amber-200/40'
-                    ]"
-                  >
-                    <button
-                      v-for="s in searchSuggestions"
-                      :key="s.id"
-                      @mousedown.prevent="selectSuggestion(s.slug)"
-                      :class="[
-                        'w-full text-left px-4 py-3 flex items-center gap-3 transition-colors',
-                        isDarkTheme ? 'hover:bg-white/5' : 'hover:bg-amber-50'
-                      ]"
-                    >
-                      <svg :class="['w-4 h-4 shrink-0', isDarkTheme ? 'text-slate-600' : 'text-slate-400']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                      </svg>
-                      <div class="min-w-0">
-                        <div :class="['text-sm font-medium truncate', isDarkTheme ? 'text-slate-200' : 'text-slate-700']">{{ s.title }}</div>
-                        <div :class="['text-xs truncate', isDarkTheme ? 'text-slate-500' : 'text-slate-400']">{{ s.reading_time }} min</div>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-            </div>
+              <button
+                v-for="cat in visibleCategories"
+                :key="cat.id"
+                type="button"
+                class="flex items-baseline justify-between gap-3 text-left text-[14px] leading-snug py-0.5 transition-colors"
+                :title="cat.name"
+                :class="selectedCategory === cat.slug ? 'text-[#0A0A0A] font-semibold' : 'text-[#6E6E73] hover:text-[#0A0A0A]'"
+                @click="selectCategory(cat.slug)"
+              >
+                <span class="truncate">{{ cat.name }}</span>
+                <span class="font-mono text-[11.5px] tabular-nums text-[#A1A1AA] shrink-0">
+                  {{ cat.post_count }}
+                </span>
+              </button>
+            </nav>
 
-            <!-- ======== 文件夹视图（未打开任何文件夹且未搜索） ======== -->
-            <div v-if="!selectedCategory && !searchQuery">
-              <!-- 文件夹网格 -->
-              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5 md:gap-6">
+            <!-- Quiet Tag Filter List (appears automatically once tags exist) -->
+            <div v-if="visibleTags.length > 0" class="mt-8 pt-6 border-t border-[#F0F0F2]">
+              <div class="flex flex-wrap gap-x-3.5 gap-y-2">
                 <button
-                  v-for="cat in categories"
-                  :key="cat.id"
-                  @click="openCategory(cat.slug)"
-                  :class="[
-                    'group flex flex-col items-center gap-3 p-6 rounded-2xl transition-all duration-300 cursor-pointer',
-                    isDarkTheme
-                      ? 'bg-white/[0.03] hover:bg-white/[0.08] border border-white/5 hover:border-white/15'
-                      : 'bg-white/50 hover:bg-white/80 border border-slate-200/60 hover:border-slate-300 shadow-sm hover:shadow-md'
-                  ]"
+                  v-for="tag in visibleTags"
+                  :key="tag.id"
+                  type="button"
+                  class="text-[12.5px] transition-colors"
+                  :class="selectedTag === tag.name ? 'text-[#0A0A0A] font-semibold underline underline-offset-4' : 'text-[#71717A] hover:text-[#0A0A0A]'"
+                  @click="selectTag(tag.name)"
                 >
-                  <div class="w-16 h-16 rounded-2xl flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-hover:-translate-y-1"
-                    :style="{ background: isDarkTheme ? `linear-gradient(135deg, ${cat.color}15, ${cat.color}30)` : 'rgba(0,0,0,0.04)' }">
-                    <svg v-if="cat.slug === 'web-server-architecture'" class="w-8 h-8" :class="isDarkTheme ? '' : 'text-slate-700'" :style="isDarkTheme ? { color: cat.color } : {}" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
-                    </svg>
-                    <svg v-else class="w-8 h-8" :class="isDarkTheme ? '' : 'text-slate-700'" :style="isDarkTheme ? { color: cat.color } : {}" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" />
-                    </svg>
-                  </div>
-                  <span :class="[
-                    'text-sm font-medium text-center leading-tight transition-colors',
-                    isDarkTheme ? 'text-slate-300 group-hover:text-white' : 'text-slate-700 group-hover:text-slate-900'
-                  ]">
-                    {{ cat.name }}
-                  </span>
-                  <span :class="[
-                    'text-xs px-2.5 py-0.5 rounded-full',
-                    isDarkTheme ? 'bg-white/5 text-slate-500' : 'bg-slate-100 text-slate-500'
-                  ]">
-                    {{ cat.post_count }} 篇
-                  </span>
+                  #{{ tag.name }}
                 </button>
               </div>
+            </div>
 
-              <!-- 精选文章 -->
-              <div v-if="featuredPosts.length > 0" class="mt-14">
-                <div class="scroll-reveal flex items-center gap-3 mb-8">
-                  <div class="w-1 h-8 bg-gradient-to-b from-amber-400 to-orange-500 rounded-full"></div>
-                  <h2 :class="['text-2xl font-bold', isDarkTheme ? 'text-white' : 'text-slate-800']">精选推荐</h2>
+            <!-- Quiet Year Archive (appears once posts span entries) -->
+            <div v-if="availableYears.length > 0" class="mt-7 pt-6 border-t border-[#F0F0F2]">
+              <div class="flex flex-col gap-2">
+                <button
+                  v-for="item in availableYears"
+                  :key="item.year"
+                  type="button"
+                  class="flex items-baseline justify-between text-[13px] font-mono tabular-nums transition-colors"
+                  :class="selectedYear === item.year ? 'text-[#0A0A0A] font-semibold' : 'text-[#71717A] hover:text-[#0A0A0A]'"
+                  @click="selectYear(item.year)"
+                >
+                  <span>{{ item.year }}</span>
+                  <span class="text-[11.5px] text-[#A1A1AA]">{{ item.count }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Navigation + Official GitHub Logo -->
+          <div class="pt-6 border-t border-[#F0F0F2] flex flex-col gap-3 text-[13.5px]">
+            <router-link
+              to="/"
+              class="inline-flex items-center gap-2 text-[#6E6E73] hover:text-[#0A0A0A] transition-colors"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 19-7-7 7-7" />
+                <path d="M19 12H5" />
+              </svg>
+              <span>返回主页</span>
+            </router-link>
+
+            <a
+              href="https://github.com/linzhiqin2003"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-2 text-[#6E6E73] hover:text-[#0A0A0A] transition-colors"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+              </svg>
+              <span>GitHub</span>
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Gallery Stage -->
+      <main class="flex-1 min-w-0 flex flex-col justify-between">
+        <div class="w-full max-w-[1140px] px-4 sm:px-6 lg:px-14 pt-7 sm:pt-10 lg:pt-12 pb-20">
+          <!-- Display Page Title + Clear Search Trigger -->
+          <div class="mb-7 sm:mb-9 lg:mb-10 flex items-center justify-between gap-4">
+            <div class="flex items-baseline gap-4 min-w-0">
+              <h1 class="text-[32px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.035em] leading-[1.08] text-balance truncate">
+                {{ pageHeading }}
+              </h1>
+              <button
+                v-if="hasActiveFilter"
+                type="button"
+                class="text-[13px] shrink-0 text-[#6E6E73] hover:text-[#0A0A0A] transition-colors"
+                @click="clearFilters"
+              >
+                查看全部
+              </button>
+            </div>
+
+            <!-- Unmistakable Desktop Search Trigger -->
+            <button
+              type="button"
+              class="hidden lg:inline-flex items-center justify-between gap-6 h-10 w-[240px] px-3.5 rounded-lg border border-[#E2E2E6] bg-[#FAFAFB] text-[13.5px] text-[#52525B] hover:border-[#BDBDC4] hover:text-[#0A0A0A] shrink-0 transition-colors"
+              aria-label="搜索文章"
+              @click="searchOpen = true"
+            >
+              <span class="inline-flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <span>搜索文章…</span>
+              </span>
+              <kbd class="font-mono text-[11px] px-1.5 py-0.5 rounded border border-[#E2E2E6] bg-white text-[#71717A] leading-none">
+                ⌘K
+              </kbd>
+            </button>
+          </div>
+
+          <!-- Cold Initial Loading Skeleton -->
+          <div v-if="loading" aria-busy="true" aria-label="加载中">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-10">
+              <div v-for="n in 3" :key="n">
+                <div class="aspect-[4/3] w-full animate-pulse bg-[#F2F2F4]" />
+                <div class="mt-4 h-5 w-4/5 rounded animate-pulse bg-[#EFEFF1]" />
+                <div class="mt-2.5 h-3.5 w-1/2 rounded animate-pulse bg-[#F4F4F6]" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Error State -->
+          <div v-else-if="loadError" class="py-20 border-t border-[#E5E5E5]">
+            <p class="text-[15px] text-[#6E6E73]">{{ loadError }}</p>
+            <button
+              type="button"
+              class="mt-4 text-[14px] font-medium underline underline-offset-4 transition-opacity hover:opacity-70"
+              @click="fetchInitialData"
+            >
+              重新加载
+            </button>
+          </div>
+
+          <!-- Editorial Empty State (calm monochrome animated drafting emblem) -->
+          <div v-else-if="filteredPosts.length === 0" class="border-t border-[#E5E5E5] py-16 sm:py-20">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-10 items-center">
+              <div class="md:col-span-5">
+                <div class="aspect-[4/3] w-full bg-[#F5F5F7] overflow-hidden border border-[#ECECEE]">
+                  <svg viewBox="0 0 400 300" class="w-full h-full block empty-svg-art" aria-hidden="true">
+                    <rect width="400" height="300" fill="#F5F5F7" />
+                    <circle class="empty-sun" cx="288" cy="96" r="40" fill="#E6E7EB" />
+                    <line class="empty-line" x1="0" y1="186" x2="400" y2="186" stroke="#18181B" stroke-width="1" opacity="0.45" pathLength="1" />
+                    <g fill="none" stroke="#18181B" stroke-width="0.75" opacity="0.22">
+                      <line x1="200" y1="186" x2="40" y2="300" />
+                      <line x1="200" y1="186" x2="120" y2="300" />
+                      <line x1="200" y1="186" x2="200" y2="300" />
+                      <line x1="200" y1="186" x2="280" y2="300" />
+                      <line x1="200" y1="186" x2="360" y2="300" />
+                      <line x1="0" y1="212" x2="400" y2="212" />
+                      <line x1="0" y1="246" x2="400" y2="246" />
+                    </g>
+                    <!-- Minimal editorial folio sheet -->
+                    <rect x="64" y="66" width="136" height="168" fill="#FFFFFF" stroke="#18181B" stroke-width="1" opacity="0.92" />
+                    <line class="empty-line" style="--d: 120ms" x1="88" y1="104" x2="164" y2="104" stroke="#18181B" stroke-width="1.5" opacity="0.75" pathLength="1" />
+                    <line class="empty-line" style="--d: 240ms" x1="88" y1="126" x2="176" y2="126" stroke="#A1A1AA" stroke-width="1" pathLength="1" />
+                    <line class="empty-line" style="--d: 340ms" x1="88" y1="142" x2="158" y2="142" stroke="#A1A1AA" stroke-width="1" pathLength="1" />
+                    <line class="empty-line" style="--d: 440ms" x1="88" y1="158" x2="170" y2="158" stroke="#A1A1AA" stroke-width="1" pathLength="1" />
+                  </svg>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <router-link
-                    v-for="(post, index) in featuredPosts"
-                    :key="post.id"
-                    :to="`/blog/${post.slug}`"
-                    class="scroll-reveal group relative overflow-hidden rounded-2xl aspect-[4/3] cursor-pointer"
-                    :style="{ transitionDelay: `${index * 100}ms` }"
+              </div>
+              <div class="md:col-span-7 max-w-[440px]">
+                <h2 class="text-[22px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-snug text-[#0A0A0A]">
+                  {{ hasActiveFilter ? '当前筛选下暂无文章' : '第一篇正在路上' }}
+                </h2>
+                <p class="mt-3 text-[15px] leading-[1.75] text-[#6E6E73]">
+                  {{
+                    hasActiveFilter
+                      ? '换个分类或标签看看，或者回到全部文章列表。'
+                      : '这里会慢慢收集零散的个人哲思、阅读笔记与技术总结。'
+                  }}
+                </p>
+                <div class="mt-6 flex flex-wrap items-center gap-5 text-[13.5px]">
+                  <button
+                    v-if="hasActiveFilter"
+                    type="button"
+                    class="font-medium text-[#0A0A0A] underline underline-offset-4 hover:opacity-65 transition-opacity"
+                    @click="clearFilters"
                   >
-                    <div class="absolute inset-0 bg-gradient-to-br transition-transform duration-500 group-hover:scale-110" :class="post.cover_image ? '' : getDefaultCover(index)">
-                      <img v-if="post.cover_image" :src="post.cover_image" :alt="post.title" class="w-full h-full object-cover" />
-                    </div>
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
-                    <div class="absolute inset-0 p-6 flex flex-col justify-end">
-                      <h3 class="text-xl font-bold text-white mb-2 group-hover:text-violet-200 transition-colors line-clamp-2">{{ post.title }}</h3>
-                      <div class="flex items-center justify-between text-sm text-white/60">
-                        <span>{{ formatDate(post.published_at || post.created_at) }}</span>
-                        <span class="flex items-center gap-1">
-                          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg>
-                          {{ post.view_count }}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="absolute inset-0 border-2 border-white/0 group-hover:border-violet-400/50 rounded-2xl transition-colors duration-300"></div>
+                    返回全部文章
+                  </button>
+                  <router-link
+                    v-else
+                    to="/"
+                    class="inline-flex items-center gap-1.5 font-medium text-[#0A0A0A] underline underline-offset-4 hover:opacity-65 transition-opacity"
+                  >
+                    <span>先逛逛主页</span>
                   </router-link>
                 </div>
               </div>
             </div>
+          </div>
 
-            <!-- ======== 打开了文件夹 / 搜索结果 ======== -->
-            <div v-if="selectedCategory || searchQuery">
-              <!-- 面包屑 + 视图切换 -->
-              <div class="scroll-reveal flex flex-wrap items-center justify-between gap-4 mb-8">
-                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                  <button @click="closeCategory(); searchQuery = ''"
-                    :class="['w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-all group shrink-0', isDarkTheme ? 'bg-white/10 hover:bg-white/20 text-slate-400 hover:text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-500 hover:text-slate-700']">
-                    <svg class="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-                  </button>
-                  <div :class="['w-1 h-6 sm:h-8 rounded-full shrink-0', isDarkTheme ? 'bg-gradient-to-b from-violet-400 to-indigo-500' : 'bg-slate-800']"></div>
-                  <h2 :class="['text-lg sm:text-2xl font-bold truncate', isDarkTheme ? 'text-white' : 'text-slate-800']">
-                    {{ searchQuery ? `搜索: "${searchQuery}"` : currentCategory?.name || '' }}
-                  </h2>
-                  <span :class="['text-sm shrink-0', isDarkTheme ? 'text-slate-500' : 'text-slate-400']">{{ posts.length }} 篇</span>
-                </div>
-                <div :class="['flex rounded-lg overflow-hidden border shrink-0', isDarkTheme ? 'border-white/10' : 'border-slate-200']">
-                  <button @click="setViewMode('graph')" :class="['px-3 py-2 transition-colors', viewMode === 'graph' ? (isDarkTheme ? 'bg-violet-600 text-white' : 'bg-slate-800 text-white') : isDarkTheme ? 'bg-white/5 text-slate-400 hover:text-white' : 'bg-[#faf7ef] text-slate-500 hover:text-slate-700']" title="知识图谱">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><line x1="8" y1="7" x2="11" y2="16"/><line x1="16" y1="7" x2="13" y2="16"/><line x1="8.5" y1="6" x2="15.5" y2="6"/></svg>
-                  </button>
-                  <button @click="setViewMode('list')" :class="['px-3 py-2 transition-colors', viewMode === 'list' ? (isDarkTheme ? 'bg-violet-600 text-white' : 'bg-slate-800 text-white') : isDarkTheme ? 'bg-white/5 text-slate-400 hover:text-white' : 'bg-[#faf7ef] text-slate-500 hover:text-slate-700']" title="列表视图">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="posts.length > 0">
-                <!-- 知识图谱视图 -->
-                <div v-if="viewMode === 'graph'">
-                  <KnowledgeGraph
-                    :nodes="graphData.nodes"
-                    :edges="graphData.edges"
-                    :isDarkTheme="isDarkTheme"
+          <!-- Gallery + Newsroom List Content -->
+          <div v-else>
+            <!-- Mobile Layout (< 640px) -->
+            <div class="sm:hidden">
+              <router-link
+                v-if="mobileLeadPost"
+                :to="`/blog/${mobileLeadPost.slug}`"
+                class="blog-gallery-card block group"
+              >
+                <div class="aspect-[4/3] w-full overflow-hidden">
+                  <BlogCoverArt
+                    :post="mobileLeadPost"
+                    :isDark="false"
+                    :variantOverride="galleryVariantMap.get(mobileLeadPost.id)"
                   />
                 </div>
+                <h2 class="mt-4 text-[20px] font-semibold tracking-[-0.02em] leading-[1.32] group-hover:opacity-70 transition-opacity">
+                  {{ mobileLeadPost.title }}
+                </h2>
+                <p
+                  v-if="getDisplaySummary(mobileLeadPost)"
+                  class="mt-2 text-[14px] leading-relaxed text-[#52525B] line-clamp-2"
+                >
+                  {{ getDisplaySummary(mobileLeadPost) }}
+                </p>
+                <div class="mt-2.5 flex items-center gap-3 text-[12.5px] text-[#6E6E73]">
+                  <span v-if="mobileLeadPost.category?.name" class="truncate">
+                    {{ mobileLeadPost.category.name }}
+                  </span>
+                  <span class="font-mono tabular-nums shrink-0">
+                    {{ formatBlogDate(mobileLeadPost.published_at || mobileLeadPost.created_at) }}
+                  </span>
+                  <span v-if="mobileLeadPost.reading_time" class="font-mono tabular-nums shrink-0">
+                    {{ mobileLeadPost.reading_time }} min
+                  </span>
+                </div>
+              </router-link>
 
-                <!-- 列表视图 -->
-                <div v-if="viewMode === 'list'" class="flex flex-col gap-3">
-                  <router-link v-for="(post, index) in posts" :key="post.id" :to="`/blog/${post.slug}`"
-                    :class="['scroll-reveal group flex items-center gap-5 p-4 rounded-xl border transition-all duration-300 hover:shadow-lg', isDarkTheme ? 'bg-[#16161f] border-white/5 hover:border-violet-500/30 hover:bg-[#1a1a25]' : 'bg-[#faf7ef] border-slate-200/60 hover:border-slate-400 hover:shadow-md shadow-sm']"
-                    :style="{ transitionDelay: `${index * 50}ms` }">
-                    <div :class="['text-2xl font-bold w-8 text-center shrink-0', isDarkTheme ? 'text-white/10' : 'text-slate-200']">{{ String(index + 1).padStart(2, '0') }}</div>
-                    <div class="flex-1 min-w-0">
-                      <h3 :class="['font-bold transition-colors truncate', isDarkTheme ? 'text-slate-200 group-hover:text-violet-300' : 'text-slate-800 group-hover:text-slate-600']">{{ post.title }}</h3>
-                      <p :class="['text-sm truncate mt-1', isDarkTheme ? 'text-slate-500' : 'text-slate-500']">{{ post.summary || '暂无摘要' }}</p>
-                    </div>
-                    <div class="hidden sm:flex items-center gap-4 shrink-0 text-sm text-slate-500">
-                      <span>{{ post.reading_time }} min</span>
-                      <span class="flex items-center gap-1">
-                        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg>
-                        {{ post.view_count }}
+              <div v-if="mobileListPosts.length > 0" class="mt-8 border-t border-[#E5E5E5]">
+                <router-link
+                  v-for="post in mobileListPosts"
+                  :key="post.id"
+                  :to="`/blog/${post.slug}`"
+                  class="block py-4 border-b border-[#E5E5E5] transition-opacity active:opacity-60"
+                >
+                  <h3 class="text-[16px] font-medium tracking-[-0.015em] leading-[1.4]">
+                    {{ post.title }}
+                  </h3>
+                  <div class="mt-1.5 flex items-center gap-3 text-[12.5px] text-[#6E6E73]">
+                    <span v-if="post.category?.name" class="truncate">
+                      {{ post.category.name }}
+                    </span>
+                    <span class="font-mono tabular-nums shrink-0">
+                      {{ formatBlogDate(post.published_at || post.created_at) }}
+                    </span>
+                    <span v-if="post.reading_time" class="font-mono tabular-nums shrink-0">
+                      {{ post.reading_time }} min
+                    </span>
+                  </div>
+                </router-link>
+              </div>
+            </div>
+
+            <!-- Tablet & Desktop Layout (>= 640px) -->
+            <div class="hidden sm:block">
+              <!-- Single-Article Editorial Lead Split (when exactly 1 article exists: full-width magazine poise) -->
+              <section v-if="galleryPosts.length === 1 && listPosts.length === 0" aria-label="精选文章" class="border-t border-[#E5E5E5] pt-10">
+                <router-link
+                  :to="`/blog/${galleryPosts[0].slug}`"
+                  class="blog-gallery-card group grid grid-cols-12 gap-8 lg:gap-11 items-center"
+                >
+                  <div class="col-span-12 md:col-span-7 aspect-[16/10] w-full overflow-hidden border border-[#ECECEE]">
+                    <BlogCoverArt
+                      :post="galleryPosts[0]"
+                      :isDark="false"
+                      format="wide"
+                      :variantOverride="galleryVariantMap.get(galleryPosts[0].id)"
+                    />
+                  </div>
+                  <div class="col-span-12 md:col-span-5">
+                    <div class="flex items-center gap-3 text-[12.5px] text-[#6E6E73]">
+                      <span v-if="galleryPosts[0].category?.name">{{ galleryPosts[0].category.name }}</span>
+                      <span class="font-mono tabular-nums">
+                        {{ formatBlogDate(galleryPosts[0].published_at || galleryPosts[0].created_at) }}
                       </span>
-                      <span>{{ formatDate(post.published_at || post.created_at) }}</span>
+                      <span v-if="galleryPosts[0].reading_time" class="font-mono tabular-nums text-[#8E8E93]">
+                        {{ galleryPosts[0].reading_time }} min
+                      </span>
                     </div>
-                    <svg :class="['w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1', isDarkTheme ? 'text-slate-600' : 'text-slate-400']" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    <h2 class="mt-3 text-[24px] lg:text-[30px] font-semibold tracking-[-0.03em] leading-[1.24] text-[#0A0A0A] group-hover:opacity-65 transition-opacity">
+                      {{ galleryPosts[0].title }}
+                    </h2>
+                    <p
+                      v-if="getDisplaySummary(galleryPosts[0])"
+                      class="mt-3.5 text-[15px] leading-[1.7] text-[#52525B]"
+                    >
+                      {{ getDisplaySummary(galleryPosts[0]) }}
+                    </p>
+                    <div v-if="galleryPosts[0].tags?.length" class="mt-4 flex flex-wrap gap-3 text-[12.5px] text-[#71717A]">
+                      <span v-for="t in galleryPosts[0].tags" :key="t.id">#{{ t.name }}</span>
+                    </div>
+                    <div class="mt-6 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#0A0A0A]">
+                      <span>阅读全文</span>
+                      <span class="transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true">→</span>
+                    </div>
+                  </div>
+                </router-link>
+              </section>
+
+              <!-- Multi-Article Featured Gallery Grid (2 or 3 columns) -->
+              <section v-else aria-label="精选文章">
+                <div
+                  class="grid gap-x-7 gap-y-10"
+                  :class="galleryPosts.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3'"
+                >
+                  <router-link
+                    v-for="(post, idx) in galleryPosts"
+                    :key="post.id"
+                    :to="`/blog/${post.slug}`"
+                    class="blog-gallery-card group block"
+                    :class="galleryPosts.length === 3 && idx === 0 ? 'sm:col-span-2 lg:col-span-1' : ''"
+                  >
+                    <div
+                      class="w-full overflow-hidden"
+                      :class="galleryPosts.length === 3 && idx === 0 ? 'sm:aspect-[16/9] lg:aspect-[1.08/1]' : 'aspect-[1.08/1]'"
+                    >
+                      <BlogCoverArt
+                        :post="post"
+                        :isDark="false"
+                        :variantOverride="galleryVariantMap.get(post.id)"
+                      />
+                    </div>
+                    <h2 class="mt-4 text-[17px] font-semibold tracking-[-0.02em] leading-[1.36] line-clamp-2 transition-opacity duration-200 group-hover:opacity-65">
+                      {{ post.title }}
+                    </h2>
+                    <p
+                      v-if="getDisplaySummary(post)"
+                      class="mt-1.5 text-[13.5px] leading-[1.58] text-[#52525B] line-clamp-2"
+                    >
+                      {{ getDisplaySummary(post) }}
+                    </p>
+                    <div class="mt-2.5 flex items-center gap-3 text-[12.5px] text-[#6E6E73]">
+                      <span v-if="post.category?.name" class="truncate">
+                        {{ post.category.name }}
+                      </span>
+                      <span class="font-mono tabular-nums shrink-0">
+                        {{ formatBlogDate(post.published_at || post.created_at) }}
+                      </span>
+                      <span v-if="post.reading_time" class="font-mono tabular-nums shrink-0 text-[#8E8E93]">
+                        {{ post.reading_time }} min
+                      </span>
+                    </div>
                   </router-link>
                 </div>
-              </div>
+              </section>
 
-              <!-- 空状态 -->
-              <div v-else class="text-center py-20">
-                <h3 :class="['text-xl font-bold mb-2', isDarkTheme ? 'text-white' : 'text-slate-700']">暂无文章</h3>
-                <p :class="isDarkTheme ? 'text-slate-500' : 'text-slate-500'">{{ searchQuery ? '没有找到匹配的文章' : '这个分类还没有文章' }}</p>
-              </div>
+              <!-- Newsroom Hairline List -->
+              <section v-if="listPosts.length > 0" class="mt-14 lg:mt-16" aria-label="最新文章">
+                <h2 class="text-[20px] font-semibold tracking-[-0.025em] mb-4">
+                  最新文章
+                </h2>
+                <div class="border-t border-[#E5E5E5]">
+                  <router-link
+                    v-for="post in listPosts"
+                    :key="post.id"
+                    :to="`/blog/${post.slug}`"
+                    class="group flex items-baseline justify-between gap-6 py-4 border-b border-[#E5E5E5] hover:border-[#BDBDC2] transition-colors"
+                  >
+                    <div class="min-w-0 flex-1">
+                      <h3 class="text-[15.5px] font-medium tracking-[-0.015em] leading-snug truncate transition-opacity duration-200 group-hover:opacity-60">
+                        {{ post.title }}
+                      </h3>
+                      <p
+                        v-if="getDisplaySummary(post)"
+                        class="mt-1 text-[13px] text-[#71717A] truncate"
+                      >
+                        {{ getDisplaySummary(post) }}
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-5 shrink-0 text-[13px] text-[#6E6E73]">
+                      <span v-if="post.category?.name" class="hidden md:inline">
+                        {{ post.category.name }}
+                      </span>
+                      <span v-if="post.reading_time" class="hidden sm:inline font-mono tabular-nums text-[#8E8E93]">
+                        {{ post.reading_time }} min
+                      </span>
+                      <span class="font-mono tabular-nums">
+                        {{ formatBlogDate(post.published_at || post.created_at) }}
+                      </span>
+                    </div>
+                  </router-link>
+                </div>
+              </section>
             </div>
-          </template>
-        </div>
-      </div>
-    </main>
-    
-    <!-- 独立页脚 -->
-    <footer :class="[
-      'border-t transition-colors duration-500',
-      isDarkTheme ? 'bg-[#08080c] border-white/5' : 'bg-[#f5f4ef] border-amber-200/30'
-    ]">
-      <div class="container mx-auto px-4 py-8">
-        <div :class="['flex flex-col md:flex-row items-center justify-between gap-4 text-sm', isDarkTheme ? 'text-slate-500' : 'text-slate-500']">
-          <!-- 左侧：品牌 -->
-          <div class="flex items-center gap-3">
-            <div :class="['w-8 h-8 rounded-lg flex items-center justify-center', isDarkTheme ? 'bg-white/10' : 'bg-slate-100']">
-              <svg class="w-4 h-4" :class="isDarkTheme ? 'text-violet-400' : 'text-slate-800'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-              </svg>
-            </div>
-            <span :class="isDarkTheme ? 'text-slate-400' : 'text-slate-600'">© 2026 LZQ's Tech Blog</span>
-          </div>
-          
-          <!-- 右侧：GitHub + 技术栈 -->
-          <div class="flex items-center gap-4">
-            <a 
-              href="https://github.com/linzhiqin2003" 
-              target="_blank"
-              :class="['flex items-center gap-2 transition-colors', isDarkTheme ? 'text-slate-500 hover:text-violet-400' : 'text-slate-500 hover:text-violet-600']"
-            >
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-              </svg>
-              <span class="hidden sm:inline">GitHub</span>
-            </a>
-            <span :class="isDarkTheme ? 'text-slate-700' : 'text-slate-300'">·</span>
-            <span class="flex items-center gap-1.5">
-              Built with <span class="text-red-500">❤️</span>
-            </span>
           </div>
         </div>
-      </div>
-    </footer>
+
+        <!-- Ultra-Quiet Footer (GitHub logo on mobile; copyright on desktop without duplicate links) -->
+        <footer class="w-full max-w-[1140px] px-4 sm:px-6 lg:px-14 pb-10">
+          <div class="pt-6 border-t border-[#ECECEE] flex items-center justify-between text-[12.5px] text-[#8E8E93]">
+            <span>© 2026 LZQ</span>
+            <div class="flex items-center gap-4 lg:hidden">
+              <router-link to="/" class="hover:text-[#0A0A0A] transition-colors">
+                主页
+              </router-link>
+              <a
+                href="https://github.com/linzhiqin2003"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 hover:text-[#0A0A0A] transition-colors"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+                </svg>
+                <span>GitHub</span>
+              </a>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <!-- Full-Text Command-K Search Modal -->
+    <BlogSearchModal
+      :open="searchOpen"
+      :posts="posts"
+      @close="searchOpen = false"
+    />
   </div>
 </template>
 
 <style scoped>
+.blog-shell {
+  font-family: 'Geist', 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.blog-shell ::selection {
+  background-color: #0a0a0a;
+  color: #ffffff;
+}
+
+.blog-mobile-tabs {
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.blog-mobile-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.blog-rail-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.blog-rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.blog-shell button:focus-visible,
+.blog-shell a:focus-visible {
+  outline: 1.5px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .line-clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -657,86 +790,39 @@ const uncategorizedPosts = computed(() => posts.value.filter(p => !p.category))
   overflow: hidden;
 }
 
-/* 滚动浮现动画 */
-.scroll-reveal {
-  opacity: 0;
-  transform: translateY(40px) scale(0.95);
-  transition: all 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+.empty-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: emptyDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: var(--d, 0ms);
 }
 
-.scroll-reveal.revealed {
-  opacity: 1;
-  transform: translateY(0) scale(1);
+.empty-sun {
+  animation: emptyFloat 8s ease-in-out infinite;
+  will-change: transform;
 }
 
-/* 动画 */
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes fade-in-up {
-  from { 
-    opacity: 0; 
-    transform: translateY(20px);
-  }
-  to { 
-    opacity: 1; 
-    transform: translateY(0);
+@keyframes emptyDraw {
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
-@keyframes pulse-slow {
-  0%, 100% { opacity: 0.3; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.05); }
+@keyframes emptyFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
 }
 
-.animate-fade-in {
-  animation: fade-in 0.6s ease-out forwards;
-}
-
-.animate-fade-in-up {
-  animation: fade-in-up 0.6s ease-out forwards;
-}
-
-.animate-pulse-slow {
-  animation: pulse-slow 8s ease-in-out infinite;
-}
-
-.animation-delay-200 {
-  animation-delay: 200ms;
-}
-
-.animation-delay-400 {
-  animation-delay: 400ms;
-}
-
-.animation-delay-2000 {
-  animation-delay: 2000ms;
-}
-
-/* 星星背景 */
-.stars {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  background-image: 
-    radial-gradient(2px 2px at 20px 30px, white, transparent),
-    radial-gradient(2px 2px at 40px 70px, rgba(255,255,255,0.8), transparent),
-    radial-gradient(1px 1px at 90px 40px, white, transparent),
-    radial-gradient(2px 2px at 160px 120px, rgba(255,255,255,0.6), transparent),
-    radial-gradient(1px 1px at 230px 80px, white, transparent),
-    radial-gradient(2px 2px at 300px 150px, rgba(255,255,255,0.7), transparent),
-    radial-gradient(1px 1px at 370px 50px, white, transparent),
-    radial-gradient(2px 2px at 450px 180px, rgba(255,255,255,0.5), transparent),
-    radial-gradient(1px 1px at 520px 100px, white, transparent),
-    radial-gradient(2px 2px at 600px 60px, rgba(255,255,255,0.8), transparent);
-  background-size: 650px 200px;
-  animation: twinkle 5s ease-in-out infinite;
-}
-
-@keyframes twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) {
+  .empty-line,
+  .empty-sun {
+    animation: none !important;
+    stroke-dasharray: none !important;
+    stroke-dashoffset: 0 !important;
+  }
 }
 </style>

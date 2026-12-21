@@ -242,3 +242,92 @@ class AiEndpointAuthTests(TestCase):
         for url in self.URLS:
             self.assertEqual(client.post(url, {}, format="json").status_code,
                              status.HTTP_400_BAD_REQUEST, url)
+
+
+class BlogSearchTests(TestCase):
+    """全文搜索接口：多关键词、字段加权排序、正文摘要、分类/标签命中与草稿隔离。"""
+
+    def setUp(self):
+        from .models import BlogPost, Category, Tag
+        from .permissions import issue_chef_token
+        self.anon = APIClient()
+        self.chef = APIClient()
+        self.chef.credentials(HTTP_X_CHEF_TOKEN=issue_chef_token())
+
+        self.cat_essay = Category.objects.create(name="随笔", slug="essays")
+        self.cat_tech = Category.objects.create(name="技术总结", slug="tech-notes")
+        self.tag_think = Tag.objects.create(name="哲思")
+        self.tag_async = Tag.objects.create(name="异步并发")
+
+        self.p_title = BlogPost.objects.create(
+            title="关于异步编程的几点思考",
+            slug="async-thoughts",
+            summary="从事件循环到系统设计。",
+            content="正文提到 Python 异步与协程模型。",
+            category=self.cat_tech,
+            is_published=True,
+        )
+        self.p_title.tags.add(self.tag_async)
+
+        self.p_body = BlogPost.objects.create(
+            title="一次安静的午后散步",
+            slug="quiet-walk",
+            summary="记录一些零散想法。",
+            content="路上突然想起异步调度和人的注意力切换其实很像，都需要减少上下文切换成本。",
+            category=self.cat_essay,
+            is_published=True,
+        )
+        self.p_body.tags.add(self.tag_think)
+
+        self.p_draft = BlogPost.objects.create(
+            title="未发布的异步草稿",
+            slug="draft-async",
+            summary="草稿",
+            content="仅主厨可见的异步内容。",
+            category=self.cat_tech,
+            is_published=False,
+        )
+
+    def test_relevance_ranking_title_beats_body_and_hides_drafts(self):
+        resp = self.anon.get("/api/blog/posts/search/?q=异步")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["total"], 2)
+        slugs = [r["slug"] for r in resp.data["results"]]
+        self.assertEqual(slugs, ["async-thoughts", "quiet-walk"])
+        self.assertIn("title", resp.data["results"][0]["matched_in"])
+        self.assertIn("content", resp.data["results"][1]["matched_in"])
+        self.assertIn("异步", resp.data["results"][1]["snippet"])
+
+    def test_multi_term_and_with_or_fallback(self):
+        # 两个词都命中同一篇文章时精确匹配
+        resp = self.anon.get("/api/blog/posts/search/?q=注意力 异步")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual([r["slug"] for r in resp.data["results"]], ["quiet-walk"])
+
+        # 两个词无法同时命中同一篇时降级 OR，避免空白结果
+        resp_or = self.anon.get("/api/blog/posts/search/?q=注意力 协程")
+        self.assertEqual(resp_or.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_or.data["total"], 2)
+
+    def test_tag_and_category_search_and_chef_mode_draft_access(self):
+        resp_tag = self.anon.get("/api/blog/posts/search/?q=哲思")
+        self.assertEqual([r["slug"] for r in resp_tag.data["results"]], ["quiet-walk"])
+        self.assertIn("tag", resp_tag.data["results"][0]["matched_in"])
+
+        # 匿名用户带 ?mode=chef 被拒
+        self.assertIn(
+            self.anon.get("/api/blog/posts/search/?q=异步&mode=chef").status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+        # 主厨带 ?mode=chef 可搜到草稿
+        resp_chef = self.chef.get("/api/blog/posts/search/?q=异步&mode=chef")
+        self.assertEqual(resp_chef.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_chef.data["total"], 3)
+
+    def test_empty_query_returns_paginated_recent_posts(self):
+        resp = self.anon.get("/api/blog/posts/search/?q=&limit=1&offset=0")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["total"], 2)
+        self.assertEqual(resp.data["count"], 1)
+        self.assertTrue(resp.data["has_more"])
+

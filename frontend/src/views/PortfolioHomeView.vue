@@ -29,7 +29,7 @@ const tarotHref = tarotExternalHref()
 
 const MODULES = [
   { to: '/kitchen',     label: '私人厨房', cls: 'ms-cook',  dx: -232, dy: -104 },
-  { to: '/blog',        label: '技术博客', cls: 'ms-read',  dx:  232, dy: -104 },
+  { to: '/blog',        label: '博客',     cls: 'ms-read',  dx:  232, dy: -104 },
   { to: '/questiongen', label: '智能题库', cls: 'ms-code',  dx: -268, dy:   16 },
   { to: '/tarot', href: tarotHref, label: '塔罗秘仪', cls: 'ms-tarot', dx:  268, dy:   16 },
 ]

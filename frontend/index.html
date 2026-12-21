@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LZQ的技术博客</title>
+    <title>LZQ</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=ZCOOL+XiaoWei&family=Noto+Serif+SC:wght@400;700&family=Ma+Shan+Zheng&family=Long+Cang&family=LXGW+WenKai+TC:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -31,9 +31,13 @@
           document.body.style.backgroundColor = '#f8f8f6';
           return;
         }
-        var t = localStorage.getItem('blog_theme');
-        if (t === 'light') document.body.style.backgroundColor = '#fcfbf7';
-        else if (t === 'dark' || !t) document.body.style.backgroundColor = '#0a0a0f';
+        if (p === '/login') {
+          document.body.style.backgroundColor = '#e4e3dd';
+          return;
+        }
+        if (p === '/blog' || p.startsWith('/blog/')) {
+          document.body.style.backgroundColor = '#ffffff';
+        }
       })();
     </script>
     <div id="app"></div>

@@ -167,12 +167,18 @@ class BlogPost(models.Model):
         return self.title
     
     def save(self, *args, **kwargs):
-        # 自动生成 slug
+        # 自动生成唯一 slug，避免同名文章触发唯一约束冲突
         if not self.slug:
             from django.utils.text import slugify
             import time
             base_slug = slugify(self.title, allow_unicode=True)
             if not base_slug:
                 base_slug = f"post-{int(time.time())}"
-            self.slug = base_slug
+            candidate = base_slug[:200]
+            suffix = 2
+            while BlogPost.objects.exclude(pk=self.pk).filter(slug=candidate).exists():
+                tail = f"-{suffix}"
+                candidate = f"{base_slug[: 200 - len(tail)]}{tail}"
+                suffix += 1
+            self.slug = candidate
         super().save(*args, **kwargs)

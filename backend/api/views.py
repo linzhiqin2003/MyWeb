@@ -6,7 +6,7 @@ from rest_framework.decorators import action, api_view, authentication_classes, 
 from rest_framework.views import APIView
 from django.conf import settings
 from django.utils import timezone
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import HttpResponse, StreamingHttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.core.files.storage import default_storage
@@ -24,6 +24,7 @@ from .models import Recipe, Ingredient, Order, BlogPost, Tag, Category, RecipeSt
 from .permissions import (
     IsChef, PublicReadChefWrite, is_valid_chef_token, issue_chef_token, request_has_chef_token,
 )
+from .blog_search import filter_posts_queryset, rank_posts
 from .serializers import (
     RecipeSerializer, PublicRecipeSerializer, IngredientSerializer, OrderSerializer,
     BlogPostListSerializer, BlogPostDetailSerializer, TagSerializer, CategorySerializer,
@@ -283,7 +284,7 @@ class BlogPostViewSet(viewsets.ModelViewSet):
     permission_classes = [PublicReadChefWrite]
     
     def get_queryset(self):
-        queryset = BlogPost.objects.all()
+        queryset = BlogPost.objects.select_related('category').prefetch_related('tags')
         
         # 对于更新/删除/获取单个对象的操作，不限制 is_published
         # 这样厨师可以编辑草稿文章
@@ -296,8 +297,8 @@ class BlogPostViewSet(viewsets.ModelViewSet):
             elif self.action == 'retrieve' and self.request.query_params.get('mode') != 'chef':
                 # 访客获取单篇文章时，只能看已发布的
                 queryset = queryset.filter(is_published=True)
-        elif self.action == 'list':
-            # 列表页：访客模式只显示已发布的文章
+        elif self.action in ['list', 'search']:
+            # 列表页/搜索：访客模式只显示已发布的文章
             if self.request.query_params.get('mode') != 'chef':
                 queryset = queryset.filter(is_published=True)
         
@@ -311,15 +312,23 @@ class BlogPostViewSet(viewsets.ModelViewSet):
         if tag:
             queryset = queryset.filter(tags__name=tag)
 
+        # 按年份筛选
+        year = self.request.query_params.get('year')
+        if year and year.isdigit():
+            y = int(year)
+            queryset = queryset.filter(
+                Q(published_at__year=y) | Q(published_at__isnull=True, created_at__year=y)
+            )
+
         # 只看精选
         featured = self.request.query_params.get('featured')
         if featured == 'true':
             queryset = queryset.filter(is_featured=True)
         
-        # 搜索
+        # 多关键词全文搜索（标题/摘要/正文/分类/标签）
         search = self.request.query_params.get('search')
         if search:
-            queryset = queryset.filter(title__icontains=search) | queryset.filter(content__icontains=search)
+            queryset = filter_posts_queryset(queryset, search)
         
         return queryset.distinct().order_by('-created_at')
     
@@ -352,6 +361,62 @@ class BlogPostViewSet(viewsets.ModelViewSet):
         else:
             serializer.save()
     
+    @action(detail=False, methods=['get'], url_path='search')
+    def search(self, request):
+        """全文搜索博客文章：多词分词、字段加权排序、正文命中摘要与分页"""
+        raw_q = (request.query_params.get('q') or request.query_params.get('search') or '').strip()
+        try:
+            limit = max(1, min(50, int(request.query_params.get('limit', 20))))
+        except (TypeError, ValueError):
+            limit = 20
+        try:
+            offset = max(0, int(request.query_params.get('offset', 0)))
+        except (TypeError, ValueError):
+            offset = 0
+
+        queryset = self.get_queryset()
+        if not raw_q:
+            total = queryset.count()
+            page_posts = list(queryset[offset:offset + limit])
+            serialized = BlogPostListSerializer(page_posts, many=True, context={'request': request}).data
+            return Response({
+                'query': '',
+                'terms': [],
+                'total': total,
+                'count': len(serialized),
+                'offset': offset,
+                'has_more': offset + len(serialized) < total,
+                'results': serialized,
+            })
+
+        candidates = list(filter_posts_queryset(queryset, raw_q))
+        terms, ranked = rank_posts(candidates, raw_q)
+        total = len(ranked)
+        page_items = ranked[offset:offset + limit]
+
+        base_serialized = BlogPostListSerializer(
+            [item.post for item in page_items],
+            many=True,
+            context={'request': request},
+        ).data
+        results = []
+        for data, item in zip(base_serialized, page_items):
+            row = dict(data)
+            row['snippet'] = item.snippet
+            row['matched_in'] = item.matched_in
+            row['score'] = round(item.score, 2)
+            results.append(row)
+
+        return Response({
+            'query': raw_q,
+            'terms': terms,
+            'total': total,
+            'count': len(results),
+            'offset': offset,
+            'has_more': offset + len(results) < total,
+            'results': results,
+        })
+
     @action(detail=False, methods=['get'])
     def stats(self, request):
         """获取博客统计信息"""

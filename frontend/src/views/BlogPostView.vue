@@ -1,67 +1,86 @@
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import { marked } from 'marked'
 import hljs from 'highlight.js'
 import API_BASE_URL from '../config/api'
+import {
+  formatBlogDate,
+  getDisplaySummary,
+  stripLeadingTitle,
+} from '../utils/blogFormat'
+import BlogCoverArt from '../components/blog/BlogCoverArt.vue'
+import BlogSearchModal from '../components/blog/BlogSearchModal.vue'
 
 const route = useRoute()
 const router = useRouter()
+
 const post = ref(null)
+const allPosts = ref([])
 const loading = ref(true)
-const error = ref(null)
+const error = ref('')
+const searchOpen = ref(false)
+const scrolledPastTitle = ref(false)
+const readProgress = ref(0)
+const linkCopied = ref(false)
 
-// 读取博客列表页的主题设置
-const isDarkTheme = ref(localStorage.getItem('blog_theme') !== 'light')
+const titleEl = ref(null)
+const proseEl = ref(null)
+const tocItems = ref([])
+const activeHeadingId = ref('')
 
-// 配置 marked
 marked.setOptions({
   breaks: true,
-  gfm: true
+  gfm: true,
 })
 
-// 允许的 HTML 标签白名单
-const allowedTags = ['a', 'b', 'i', 'strong', 'em', 'u', 'strike', 's', 'del', 'ins', 'mark', 
-  'small', 'big', 'sup', 'sub', 'br', 'hr', 'p', 'div', 'span', 'ul', 'ol', 'li', 
+const allowedTags = [
+  'a', 'b', 'i', 'strong', 'em', 'u', 'strike', 's', 'del', 'ins', 'mark',
+  'small', 'big', 'sup', 'sub', 'br', 'hr', 'p', 'div', 'span', 'ul', 'ol', 'li',
   'table', 'thead', 'tbody', 'tr', 'th', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'blockquote', 'pre', 'code', 'img', 'video', 'audio', 'source', 'iframe', 'figure', 
-  'figcaption', 'details', 'summary', 'abbr', 'cite', 'q', 'dfn', 'kbd', 'samp', 'var']
+  'blockquote', 'pre', 'code', 'img', 'video', 'audio', 'source', 'iframe', 'figure',
+  'figcaption', 'details', 'summary', 'abbr', 'cite', 'q', 'dfn', 'kbd', 'samp', 'var',
+]
 
-// HTML 实体解码（一次性处理所有实体）
 const decodeHtmlEntities = (text) => {
+  if (typeof document === 'undefined') return text
   const el = document.createElement('textarea')
   el.innerHTML = text
   return el.value
 }
 
-// 代码高亮函数
 const highlightCode = (code, lang) => {
   if (lang && hljs.getLanguage(lang)) {
     try {
       return hljs.highlight(code, { language: lang }).value
-    } catch (e) {
+    } catch {
       return hljs.highlightAuto(code).value
     }
   }
   return hljs.highlightAuto(code).value
 }
 
-// Markdown 解析函数 - 使用后处理方式添加样式类
-const parseMarkdown = (markdown) => {
+const buildCodeBlockHtml = (highlighted, lang = '') => {
+  const safeLang = (lang || '').replace(/[^a-zA-Z0-9_+#.-]/g, '')
+  return `<div class="code-shell"><div class="code-toolbar"><span class="code-lang">${safeLang}</span><button type="button" class="code-copy-btn" data-copy-code>复制</button></div><pre class="code-block"><code class="hljs${safeLang ? ` language-${safeLang}` : ''}">${highlighted}</code></pre></div>`
+}
+
+const parseMarkdown = (markdown, title) => {
   if (!markdown) return ''
-  
-  // 预处理：转义未知的 HTML 标签
-  let processedMarkdown = markdown.replace(/<([a-zA-Z][a-zA-Z0-9]*)(?:\s[^>]*)?>(?![\s\S]*?<\/\1>)/g, (match, tagName) => {
-    if (allowedTags.includes(tagName.toLowerCase())) {
-      return match
+
+  const body = stripLeadingTitle(markdown, title)
+
+  const processed = body.replace(
+    /<([a-zA-Z][a-zA-Z0-9]*)(?:\s[^>]*)?>(?![\s\S]*?<\/\1>)/g,
+    (match, tagName) => {
+      if (allowedTags.includes(tagName.toLowerCase())) return match
+      return match.replace(/</g, '&lt;').replace(/>/g, '&gt;')
     }
-    return match.replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  })
-  
-  let html = marked.parse(processedMarkdown)
-  
-  // 后处理：添加样式类
+  )
+
+  let html = marked.parse(processed)
+
   html = html.replace(/<h1([^>]*)>/g, '<h1$1 class="md-h1">')
   html = html.replace(/<h2([^>]*)>/g, '<h2$1 class="md-h2">')
   html = html.replace(/<h3([^>]*)>/g, '<h3$1 class="md-h3">')
@@ -78,714 +97,817 @@ const parseMarkdown = (markdown) => {
   html = html.replace(/<hr>/g, '<hr class="md-hr">')
   html = html.replace(/<table>/g, '<div class="md-table-wrapper"><table class="md-table">')
   html = html.replace(/<\/table>/g, '</table></div>')
-  
-  // 代码块高亮
-  html = html.replace(/<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g, (match, lang, code) => {
+
+  html = html.replace(/<pre><code class="language-([\w+#.-]+)">([\s\S]*?)<\/code><\/pre>/g, (_, lang, code) => {
     const decoded = decodeHtmlEntities(code)
-    const highlighted = highlightCode(decoded, lang)
-    return `<pre class="code-block" data-lang="${lang}"><code class="hljs language-${lang}">${highlighted}</code></pre>`
+    return buildCodeBlockHtml(highlightCode(decoded, lang), lang)
   })
-  
-  // 无语言代码块
-  html = html.replace(/<pre><code>([\s\S]*?)<\/code><\/pre>/g, (match, code) => {
+
+  html = html.replace(/<pre><code>([\s\S]*?)<\/code><\/pre>/g, (_, code) => {
     const decoded = decodeHtmlEntities(code)
-    const highlighted = highlightCode(decoded, '')
-    return `<pre class="code-block"><code class="hljs">${highlighted}</code></pre>`
+    return buildCodeBlockHtml(highlightCode(decoded, ''), '')
   })
-  
-  // 行内代码
+
   html = html.replace(/<code>/g, '<code class="inline-code">')
-  
+
   return html
 }
 
-// 获取文章详情
-const fetchPost = async () => {
+const displaySummary = computed(() => {
+  if (!post.value) return ''
+  const cleaned = getDisplaySummary(post.value)
+  if (!cleaned) return ''
+  const headSlice = (post.value.content || '').slice(0, 600)
+  if (headSlice.includes(`## ${cleaned}`)) return ''
+  return cleaned
+})
+
+const wordCount = computed(() => {
+  const raw = (post.value?.content || '').replace(/```[\s\S]*?```/g, ' ').replace(/[#>*`_\-[\]()]/g, '')
+  const cjk = (raw.match(/[\u4e00-\u9fff]/g) || []).length
+  const words = (raw.replace(/[\u4e00-\u9fff]/g, ' ').match(/[A-Za-z0-9_]+/g) || []).length
+  return cjk + words
+})
+
+const parsedContent = computed(() => parseMarkdown(post.value?.content, post.value?.title))
+
+const recommendations = computed(() => {
+  if (!post.value || allPosts.value.length === 0) return []
+  const others = allPosts.value.filter((p) => p.id !== post.value.id)
+  if (!others.length) return []
+  const catSlug = post.value.category?.slug
+  const sameCat = catSlug ? others.filter((p) => p.category?.slug === catSlug) : []
+  const pool = sameCat.length > 0 ? sameCat : others
+  return pool.slice(0, 3)
+})
+
+const extractHeadings = () => {
+  const root = proseEl.value
+  if (!root) {
+    tocItems.value = []
+    return
+  }
+  const nodes = Array.from(root.querySelectorAll('h2, h3'))
+  const items = []
+  nodes.forEach((node, idx) => {
+    const text = (node.textContent || '').trim()
+    if (!text) return
+    const id = `sec-${idx + 1}`
+    node.id = id
+    items.push({
+      id,
+      text,
+      level: node.tagName === 'H3' ? 3 : 2,
+    })
+  })
+  tocItems.value = items
+  activeHeadingId.value = items[0]?.id || ''
+}
+
+const scrollToHeading = (id) => {
+  const target = document.getElementById(id)
+  if (!target) return
+  const y = target.getBoundingClientRect().top + window.scrollY - 76
+  window.scrollTo({ top: y, behavior: 'smooth' })
+  activeHeadingId.value = id
+}
+
+const copyPageLink = async () => {
   try {
-    loading.value = true
-    error.value = null
-    const slug = route.params.slug
-    
-    // 通过 slug 直接获取文章
-    const response = await axios.get(`${API_BASE_URL}/api/blog/posts/by-slug/${slug}/`)
-    post.value = response.data
-  } catch (err) {
-    console.error('Failed to fetch post', err)
-    if (err.response?.status === 404) {
-      error.value = '文章不存在'
-    } else {
-      error.value = '加载失败'
-    }
-  } finally {
-    loading.value = false
+    await navigator.clipboard.writeText(window.location.href)
+    linkCopied.value = true
+    setTimeout(() => {
+      linkCopied.value = false
+    }, 1800)
+  } catch {
+    /* ignore */
   }
 }
 
-// 推荐文章（同分类的其他文章，随机 3 篇）
-const recommendations = ref([])
-const fetchRecommendations = async () => {
+const fetchPost = async () => {
+  loading.value = true
+  error.value = ''
   try {
-    if (!post.value?.category?.slug) return
-    const resp = await axios.get(`${API_BASE_URL}/api/blog/posts/?category=${post.value.category.slug}`)
-    const others = resp.data.filter(p => p.id !== post.value.id)
-    // 随机打乱取 3 篇
-    recommendations.value = others.sort(() => Math.random() - 0.5).slice(0, 3)
-  } catch (e) { /* ignore */ }
+    const slug = route.params.slug
+    const res = await axios.get(`${API_BASE_URL}/api/blog/posts/by-slug/${encodeURIComponent(slug)}/`)
+    post.value = res.data
+    if (post.value?.title) {
+      document.title = `${post.value.title} | LZQ`
+    }
+  } catch (err) {
+    console.error('Failed to fetch post', err)
+    post.value = null
+    tocItems.value = []
+    error.value = err.response?.status === 404 ? '找不到这篇文章。' : '文章加载失败，请稍后重试。'
+  } finally {
+    loading.value = false
+  }
+  if (post.value) {
+    await nextTick()
+    extractHeadings()
+    updateScrollState()
+  }
 }
+
+const scrollToTop = () => {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+const fetchAllPosts = async () => {
+  if (allPosts.value.length > 0) return
+  try {
+    const res = await axios.get(`${API_BASE_URL}/api/blog/posts/`)
+    allPosts.value = Array.isArray(res.data) ? res.data : []
+  } catch {
+    /* ignore */
+  }
+}
+
+const onProseClick = async (e) => {
+  const btn = e.target?.closest?.('[data-copy-code]')
+  if (!btn) return
+  const shell = btn.closest('.code-shell')
+  const codeText = shell?.querySelector('code')?.textContent || ''
+  if (!codeText) return
+  try {
+    await navigator.clipboard.writeText(codeText)
+    btn.textContent = '已复制'
+    setTimeout(() => {
+      btn.textContent = '复制'
+    }, 1600)
+  } catch {
+    btn.textContent = '复制失败'
+    setTimeout(() => {
+      btn.textContent = '复制'
+    }, 1600)
+  }
+}
+
+// SVG progress ring geometry (r=7, circumference ≈ 43.98)
+const RING_CIRC = 2 * Math.PI * 7
+const ringOffset = computed(() => (RING_CIRC * (1 - readProgress.value)).toFixed(2))
+const readPercent = computed(() => Math.round(readProgress.value * 100))
+
+let scrollRaf = 0
+const updateScrollState = () => {
+  scrollRaf = 0
+  const scrollTop = window.scrollY || 0
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight
+  readProgress.value = docHeight > 0 ? Math.min(1, Math.max(0, scrollTop / docHeight)) : 0
+
+  // Show sticky header title strictly after the real <h1> scrolls past the top bar
+  if (titleEl.value) {
+    scrolledPastTitle.value = titleEl.value.getBoundingClientRect().bottom < 56
+  } else {
+    scrolledPastTitle.value = false
+  }
+
+  // Update active TOC heading
+  if (tocItems.value.length > 0) {
+    let current = tocItems.value[0].id
+    for (const item of tocItems.value) {
+      const el = document.getElementById(item.id)
+      if (el && el.getBoundingClientRect().top <= 116) {
+        current = item.id
+      }
+    }
+    activeHeadingId.value = current
+  }
+}
+
+const onScroll = () => {
+  if (scrollRaf) return
+  scrollRaf = requestAnimationFrame(updateScrollState)
+}
+
+const onGlobalKeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    searchOpen.value = !searchOpen.value
+  }
+}
+
+const goToList = () => router.push('/blog')
 
 onMounted(async () => {
+  document.body.style.backgroundColor = '#ffffff'
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onGlobalKeydown)
   await fetchPost()
-  fetchRecommendations()
-})
-watch(() => route.params.slug, async () => {
-  await fetchPost()
-  fetchRecommendations()
+  fetchAllPosts()
+  updateScrollState()
 })
 
-// 格式化日期
-const formatDate = (dateStr) => {
-  if (!dateStr) return ''
-  const date = new Date(dateStr)
-  return date.toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
-}
+onUnmounted(() => {
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onGlobalKeydown)
+  if (scrollRaf) cancelAnimationFrame(scrollRaf)
+})
 
-// 返回博客列表
-const goBack = () => {
-  router.push('/blog')
-}
-
-// 解析后的内容
-const parsedContent = computed(() => parseMarkdown(post.value?.content))
+watch(
+  () => route.params.slug,
+  async () => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    scrolledPastTitle.value = false
+    readProgress.value = 0
+    await fetchPost()
+    updateScrollState()
+  }
+)
 </script>
 
 <template>
-  <div :class="['min-h-screen font-sans transition-colors duration-500', isDarkTheme ? 'bg-[#0a0a0f] text-slate-100' : 'bg-[#fcfbf7] text-slate-800 paper-texture']">
-    <!-- 独立导航栏 -->
-    <header :class="['fixed top-0 left-0 right-0 z-50 backdrop-blur-xl border-b transition-colors duration-500', isDarkTheme ? 'bg-[#0a0a0f]/80 border-white/5' : 'bg-[#fcfbf7]/90 border-amber-200/30']">
-      <div class="container mx-auto px-4 md:px-6">
-        <div class="flex items-center justify-between h-16 md:h-20">
-          <!-- Logo -->
-          <router-link to="/blog" class="flex items-center gap-3 group">
-            <div :class="['w-10 h-10 rounded-xl flex items-center justify-center transition-shadow', isDarkTheme ? 'bg-white/10 group-hover:bg-white/15' : 'bg-slate-100 group-hover:bg-slate-200']">
-              <svg class="w-5 h-5" :class="isDarkTheme ? 'text-violet-400' : 'text-slate-800'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-              </svg>
-            </div>
-            <div>
-              <h1 :class="['text-lg font-bold transition-colors', isDarkTheme ? 'text-white group-hover:text-violet-300' : 'text-slate-800 group-hover:text-slate-600']">LZQ's Tech Blog</h1>
-              <p class="text-xs text-slate-500 hidden sm:block">技术沉淀 · 持续进化</p>
-            </div>
+  <div class="blog-shell min-h-screen flex flex-col bg-white text-[#0A0A0A]">
+    <!-- Slim Minimal Sticky Top Bar -->
+    <header class="sticky top-0 z-40 border-b border-[#ECECEE] bg-white/95 backdrop-blur-md">
+      <div class="max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-10 h-14 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0 shrink-0">
+          <router-link
+            to="/blog"
+            class="inline-flex items-center gap-1.5 text-[14px] text-[#52525B] hover:text-[#0A0A0A] transition-colors"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 19-7-7 7-7" />
+              <path d="M19 12H5" />
+            </svg>
+            <span>Blog</span>
           </router-link>
-          
-          <!-- 导航链接 -->
-          <nav class="flex items-center gap-2 md:gap-6">
-            <router-link 
-              to="/blog" 
-              :class="['flex items-center gap-2 text-sm transition-colors px-3 py-2 rounded-lg', isDarkTheme ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100']"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/>
-              </svg>
-              <span class="hidden sm:inline">全部文章</span>
-            </router-link>
-            <router-link 
-              to="/kitchen" 
-              class="hidden md:flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors px-3 py-2 rounded-lg hover:bg-white/5"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
-              </svg>
-              私人厨房
-            </router-link>
-            <a 
-              href="https://github.com/linzhiqin2003" 
-              target="_blank"
-              :class="['flex items-center gap-2 text-sm transition-colors px-3 py-2 rounded-lg', isDarkTheme ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100']"
-            >
-              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-              </svg>
-              <span class="hidden sm:inline">GitHub</span>
-            </a>
-          </nav>
+        </div>
+
+        <!-- Compact title revealed strictly after main H1 scrolls out of view -->
+        <div
+          v-if="post"
+          class="hidden sm:block min-w-0 flex-1 text-center text-[13.5px] font-medium truncate text-[#18181B] transition-opacity duration-200 pointer-events-none"
+          :class="scrolledPastTitle ? 'opacity-90' : 'opacity-0'"
+        >
+          {{ post.title }}
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 h-9 px-2.5 rounded-lg border border-[#E2E2E6] bg-[#FAFAFB] text-[12.5px] text-[#52525B] hover:border-[#BDBDC4] hover:text-[#0A0A0A] transition-colors"
+            aria-label="搜索文章"
+            @click="searchOpen = true"
+          >
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <span>搜索</span>
+            <kbd class="hidden sm:inline font-mono text-[10.5px] text-[#8E8E93]">⌘K</kbd>
+          </button>
         </div>
       </div>
+
+      <!-- Subtle GPU-composited reading progress hairline -->
+      <div
+        v-if="post && !loading"
+        class="h-[1.5px] w-full origin-left pointer-events-none bg-[#0A0A0A]/75"
+        :style="{ transform: `scaleX(${readProgress})` }"
+      />
     </header>
-    
-    <!-- 主内容区域 -->
-    <main class="pt-16 md:pt-20 min-h-[calc(100vh-4rem)]">
-      <!-- 加载状态 -->
-      <div v-if="loading" class="flex justify-center items-center py-40">
-        <div class="relative w-16 h-16">
-          <div class="absolute inset-0 border-4 border-violet-500/20 rounded-full"></div>
-          <div class="absolute inset-0 border-4 border-violet-500 rounded-full border-t-transparent animate-spin"></div>
+
+    <!-- Main Reading Surface -->
+    <main class="flex-1">
+      <div v-if="loading" class="max-w-[740px] mx-auto px-5 pt-20 pb-24" aria-busy="true">
+        <div class="h-3.5 w-44 mx-auto rounded animate-pulse bg-[#EFEFF1]" />
+        <div class="mt-6 h-10 w-5/6 mx-auto rounded animate-pulse bg-[#EAEAEF]" />
+        <div class="mt-10 aspect-[2.4/1] w-full animate-pulse bg-[#F4F4F6]" />
+        <div class="mt-12 space-y-4">
+          <div v-for="n in 6" :key="n" class="h-4 rounded animate-pulse bg-[#F3F3F5]" :class="n % 3 === 0 ? 'w-3/4' : 'w-full'" />
         </div>
       </div>
-      
-      <!-- 错误状态 -->
-      <div v-else-if="error" class="text-center py-20">
-        <div class="text-6xl mb-4">😢</div>
-        <h2 class="text-2xl font-bold text-white mb-2">{{ error }}</h2>
-        <button @click="goBack" class="mt-4 px-6 py-3 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white rounded-xl hover:shadow-lg hover:shadow-violet-500/25 transition-all">
-          返回博客列表
+
+      <div v-else-if="error" class="max-w-[680px] mx-auto px-5 py-28 text-center">
+        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">{{ error }}</h1>
+        <button
+          type="button"
+          class="mt-6 inline-flex items-center gap-1.5 text-[14px] underline underline-offset-4 transition-opacity hover:opacity-70"
+          @click="goToList"
+        >
+          返回全部文章
         </button>
       </div>
-      
-      <!-- 文章内容 -->
-      <article v-else-if="post" class="pb-16">
-        <!-- 文章头部 -->
-        <header :class="['relative overflow-hidden px-4 md:px-6 lg:px-8 py-16 md:py-24', isDarkTheme ? 'bg-[#0a0a0f] text-white' : 'bg-[#faf9f4] text-slate-800']">
-          <!-- 装饰背景 -->
-          <div v-if="isDarkTheme" class="absolute inset-0 overflow-hidden">
-            <div class="absolute -top-40 -right-40 w-80 h-80 bg-violet-500/15 rounded-full blur-[100px]"></div>
-            <div class="absolute -bottom-40 -left-40 w-80 h-80 bg-fuchsia-500/15 rounded-full blur-[100px]"></div>
-            <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]"></div>
-          </div>
-          
-          <div class="relative container mx-auto max-w-4xl">
-            <!-- 返回按钮 -->
-            <button 
-              @click="goBack"
-              :class="['inline-flex items-center gap-2 mb-8 transition-colors group', isDarkTheme ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800']"
-            >
-              <svg class="w-5 h-5 group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-              </svg>
-              返回博客列表
-            </button>
-            
-            <!-- 标签 -->
-            <div class="flex flex-wrap items-center gap-3 mb-5">
-              <span
-                v-for="(tag, i) in post.tags"
-                :key="tag.id"
-                :class="['text-sm font-medium tracking-wide uppercase', isDarkTheme ? 'text-violet-400' : 'text-amber-700']"
-              >
-                <span v-if="i > 0" :class="['mx-2', isDarkTheme ? 'text-slate-600' : 'text-amber-300']">/</span>{{ tag.name }}
-              </span>
-            </div>
-            
-            <!-- 标题 -->
-            <h1 class="text-3xl md:text-5xl font-bold mb-6 leading-tight">{{ post.title }}</h1>
-            
-            <!-- 摘要 -->
-            <p v-if="post.summary" :class="['text-lg mb-8 max-w-3xl leading-relaxed', isDarkTheme ? 'text-slate-400' : 'text-slate-600']">{{ post.summary }}</p>
-            
-            <!-- 元信息 -->
-            <div :class="['flex flex-wrap items-center gap-6 text-sm', isDarkTheme ? 'text-slate-500' : 'text-slate-500']">
-              <div class="flex items-center gap-2">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                {{ formatDate(post.published_at || post.created_at) }}
-              </div>
-              <div class="flex items-center gap-2">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                {{ post.reading_time }} 分钟阅读
-              </div>
-              <div class="flex items-center gap-2">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
-                {{ post.view_count }} 次阅读
-              </div>
-            </div>
-          </div>
-        </header>
-        
-        <!-- 封面图 -->
-        <div v-if="post.cover_image" class="container mx-auto max-w-4xl -mt-8 relative z-10 px-4">
-          <img 
-            :src="post.cover_image" 
-            :alt="post.title"
-            class="w-full rounded-2xl shadow-2xl shadow-black/50 border border-white/10"
-          />
-        </div>
-        
-        <!-- 文章正文 -->
-        <div class="container mx-auto max-w-4xl px-4 mt-12">
-          <div :class="['rounded-2xl border p-6 md:p-10', isDarkTheme ? 'bg-[#12121a] border-white/5' : 'bg-[#faf7ef] border-amber-200/30 shadow-sm']">
-            <div :class="['prose-content', isDarkTheme ? '' : 'prose-light']" v-html="parsedContent"></div>
-          </div>
-          
-          <!-- 猜你想读 -->
-          <div v-if="recommendations.length > 0" class="mt-16">
-            <div class="flex items-center gap-3 mb-6">
-              <div :class="['w-1 h-6 rounded-full', isDarkTheme ? 'bg-gradient-to-b from-violet-400 to-indigo-500' : 'bg-slate-800']"></div>
-              <h3 :class="['text-lg font-bold', isDarkTheme ? 'text-white' : 'text-slate-800']">猜你想读</h3>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+      <article v-else-if="post" class="pb-20">
+        <!-- OpenAI/Anthropic Centered Editorial Header -->
+        <header class="max-w-[780px] mx-auto px-5 pt-12 sm:pt-16 pb-8 sm:pb-10 text-center">
+          <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] text-[#6E6E73]">
+            <time class="tabular-nums">
+              {{ formatBlogDate(post.published_at || post.created_at, 'long') }}
+            </time>
+            <span aria-hidden="true">·</span>
+            <span class="tabular-nums">{{ post.reading_time }} 分钟阅读</span>
+            <template v-if="post.category?.name">
+              <span class="hidden sm:inline" aria-hidden="true">·</span>
               <router-link
-                v-for="rec in recommendations"
-                :key="rec.id"
-                :to="`/blog/${rec.slug}`"
-                :class="[
-                  'group p-5 rounded-xl border transition-all duration-300 hover:shadow-md',
-                  isDarkTheme
-                    ? 'bg-white/[0.03] border-white/5 hover:border-white/15 hover:bg-white/[0.06]'
-                    : 'bg-white/50 border-slate-200/60 hover:border-slate-300 hover:bg-white/80'
-                ]"
+                :to="{ path: '/blog', query: { category: post.category.slug } }"
+                class="w-full sm:w-auto text-[#27272A] hover:text-black transition-colors"
               >
-                <h4 :class="[
-                  'font-bold mb-2 line-clamp-2 transition-colors',
-                  isDarkTheme ? 'text-slate-200 group-hover:text-white' : 'text-slate-700 group-hover:text-slate-900'
-                ]">{{ rec.title }}</h4>
-                <p :class="['text-sm line-clamp-2 mb-3', isDarkTheme ? 'text-slate-500' : 'text-slate-500']">{{ rec.summary || '' }}</p>
-                <div :class="['text-xs flex items-center gap-3', isDarkTheme ? 'text-slate-600' : 'text-slate-400']">
-                  <span>{{ rec.reading_time }} min</span>
-                  <span>·</span>
-                  <span>{{ rec.view_count }} 次阅读</span>
-                </div>
+                {{ post.category.name }}
               </router-link>
-            </div>
+            </template>
           </div>
 
-          <!-- 返回 -->
-          <div class="mt-10 text-center">
-            <button
-              @click="goBack"
-              :class="[
-                'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all border',
-                isDarkTheme
-                  ? 'border-white/10 text-slate-400 hover:text-white hover:border-white/20'
-                  : 'border-slate-200 text-slate-500 hover:text-slate-800 hover:border-slate-300'
-              ]"
+          <h1
+            ref="titleEl"
+            class="mt-4 text-[28px] sm:text-[40px] md:text-[44px] font-semibold tracking-[-0.032em] leading-[1.18] text-balance"
+          >
+            {{ post.title }}
+          </h1>
+
+          <p
+            v-if="displaySummary"
+            class="mt-4 text-[16px] sm:text-[17px] leading-[1.68] max-w-[600px] mx-auto text-[#52525B]"
+          >
+            {{ displaySummary }}
+          </p>
+
+          <!-- Mobile-only tags (desktop shows tags cleanly in the left editorial rail) -->
+          <div
+            v-if="post.tags?.length"
+            class="mt-4 flex lg:hidden flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[12.5px] text-[#71717A]"
+          >
+            <router-link
+              v-for="tag in post.tags"
+              :key="tag.id"
+              :to="{ path: '/blog', query: { tag: tag.name } }"
+              class="hover:text-[#0A0A0A] transition-colors"
             >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-              返回文章列表
-            </button>
+              #{{ tag.name }}
+            </router-link>
+          </div>
+        </header>
+
+        <!-- Wide Editorial Visual Plate (cover_image OR living monochrome architectural SVG) -->
+        <div class="max-w-[920px] mx-auto px-5 mb-10 sm:mb-14">
+          <div class="aspect-[16/9] sm:aspect-[2.55/1] w-full overflow-hidden border border-[#ECECEE]">
+            <BlogCoverArt :post="post" :isDark="false" format="wide" :animated="true" />
+          </div>
+        </div>
+
+        <!-- 3-Column Balanced Editorial Reading Shell on Desktop (Left Meta Rail | 680px Prose | Right Live TOC) -->
+        <div class="max-w-[1180px] mx-auto px-5 lg:px-10">
+          <div class="grid grid-cols-1 lg:grid-cols-[180px_minmax(0,680px)] xl:grid-cols-[180px_minmax(0,680px)_180px] justify-center gap-y-10 lg:gap-x-10 xl:gap-x-12 items-start">
+            <!-- Left Sticky Editorial Meta & Reading Rail (desktop >= 1024px) -->
+            <aside class="hidden lg:block sticky top-24 text-[12.5px] text-[#6E6E73]">
+              <div class="pt-4 border-t border-[#E5E5E5] space-y-5">
+                <!-- Reading Progress Ring + Word Count -->
+                <div class="flex items-center gap-2.5 text-[#18181B]">
+                  <svg class="w-4 h-4 -rotate-90 shrink-0" viewBox="0 0 18 18" aria-hidden="true">
+                    <circle cx="9" cy="9" r="7" fill="none" stroke="#E5E5E5" stroke-width="1.5" />
+                    <circle
+                      cx="9"
+                      cy="9"
+                      r="7"
+                      fill="none"
+                      stroke="#0A0A0A"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      :stroke-dasharray="RING_CIRC.toFixed(2)"
+                      :stroke-dashoffset="ringOffset"
+                    />
+                  </svg>
+                  <span class="font-mono tabular-nums text-[12px]">
+                    {{ readPercent }}% · {{ wordCount }} 字
+                  </span>
+                </div>
+
+                <!-- Date & Category -->
+                <div class="space-y-1.5">
+                  <div class="font-mono tabular-nums text-[#71717A]">
+                    {{ formatBlogDate(post.published_at || post.created_at) }}
+                  </div>
+                  <div v-if="post.category?.name">
+                    <router-link
+                      :to="{ path: '/blog', query: { category: post.category.slug } }"
+                      class="text-[#27272A] hover:text-black transition-colors"
+                    >
+                      {{ post.category.name }}
+                    </router-link>
+                  </div>
+                </div>
+
+                <!-- Tags -->
+                <div v-if="post.tags?.length" class="flex flex-wrap gap-x-2.5 gap-y-1.5">
+                  <router-link
+                    v-for="tag in post.tags"
+                    :key="tag.id"
+                    :to="{ path: '/blog', query: { tag: tag.name } }"
+                    class="text-[#71717A] hover:text-[#0A0A0A] transition-colors"
+                  >
+                    #{{ tag.name }}
+                  </router-link>
+                </div>
+
+                <!-- Copy Link & Scroll Top Actions -->
+                <div class="pt-4 border-t border-[#F0F0F2] flex flex-col items-start gap-2.5">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-2 text-[#52525B] hover:text-[#0A0A0A] transition-colors"
+                    @click="copyPageLink"
+                  >
+                    <svg v-if="linkCopied" class="w-3.5 h-3.5 text-[#0A0A0A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                    <svg v-else class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                    </svg>
+                    <span>{{ linkCopied ? '已复制链接' : '复制链接' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-2 text-[#71717A] hover:text-[#0A0A0A] transition-all duration-200"
+                    :class="scrolledPastTitle ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1 pointer-events-none'"
+                    :tabindex="scrolledPastTitle ? 0 : -1"
+                    @click="scrollToTop"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m18 15-6-6-6 6" />
+                    </svg>
+                    <span>回到顶部</span>
+                  </button>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Center Calm Reading Column -->
+            <div class="min-w-0 w-full">
+              <div
+                ref="proseEl"
+                class="prose-canvas"
+                v-html="parsedContent"
+                @click="onProseClick"
+              />
+
+              <!-- Minimal Geometric Editorial Colophon -->
+              <div class="mt-14 flex items-center justify-center gap-4 text-[#D4D4D8]" aria-hidden="true">
+                <span class="h-px w-12 bg-[#ECECEE]" />
+                <svg class="w-3.5 h-3.5 text-[#A1A1AA]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
+                  <rect x="8" y="2" width="8.5" height="8.5" transform="rotate(45 8 2)" />
+                  <circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none" />
+                </svg>
+                <span class="h-px w-12 bg-[#ECECEE]" />
+              </div>
+
+              <!-- More Reading -->
+              <section
+                v-if="recommendations.length > 0"
+                class="mt-12 pt-10 border-t border-[#E5E5E5]"
+                aria-label="继续阅读"
+              >
+                <h2 class="text-[17px] font-semibold tracking-[-0.02em] mb-4">继续阅读</h2>
+                <div class="border-t border-[#E5E5E5]">
+                  <router-link
+                    v-for="rec in recommendations"
+                    :key="rec.id"
+                    :to="`/blog/${rec.slug}`"
+                    class="group flex items-baseline justify-between gap-4 py-3.5 border-b border-[#E5E5E5] hover:border-[#BDBDC2] transition-colors"
+                  >
+                    <span class="text-[15px] font-medium truncate transition-opacity group-hover:opacity-65">
+                      {{ rec.title }}
+                    </span>
+                    <span class="text-[12.5px] font-mono tabular-nums text-[#6E6E73] shrink-0">
+                      {{ formatBlogDate(rec.published_at || rec.created_at) }}
+                    </span>
+                  </router-link>
+                </div>
+              </section>
+            </div>
+
+            <!-- Right Sticky Interactive Table of Contents (xl >= 1280px, only when headings exist) -->
+            <aside class="hidden xl:block sticky top-24">
+              <nav v-if="tocItems.length > 0" class="pt-4 border-t border-[#E5E5E5]" aria-label="文章目录">
+                <div class="text-[11.5px] font-mono tracking-wider text-[#8E8E93] mb-3">
+                  目录
+                </div>
+                <ul class="border-l border-[#ECECEE] space-y-2">
+                  <li v-for="item in tocItems" :key="item.id">
+                    <button
+                      type="button"
+                      class="w-full text-left -ml-px border-l-[1.5px] py-0.5 text-[12.5px] leading-snug transition-colors"
+                      :class="[
+                        item.level === 3 ? 'pl-5' : 'pl-3',
+                        activeHeadingId === item.id
+                          ? 'border-[#0A0A0A] text-[#0A0A0A] font-medium'
+                          : 'border-transparent text-[#71717A] hover:text-[#18181B]',
+                      ]"
+                      @click="scrollToHeading(item.id)"
+                    >
+                      {{ item.text }}
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+            </aside>
           </div>
         </div>
       </article>
     </main>
-    
-    <!-- 独立页脚 -->
-    <footer :class="['border-t', isDarkTheme ? 'bg-[#08080c] border-white/5' : 'bg-[#f5f4ef] border-amber-200/30']">
-      <div class="container mx-auto px-4 py-8">
-        <div class="flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-slate-500">
-          <!-- 左侧：品牌 -->
-          <div class="flex items-center gap-3">
-            <div :class="['w-8 h-8 rounded-lg flex items-center justify-center', isDarkTheme ? 'bg-white/10' : 'bg-slate-100']">
-              <svg class="w-4 h-4" :class="isDarkTheme ? 'text-violet-400' : 'text-slate-800'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-              </svg>
-            </div>
-            <span class="text-slate-400">© 2026 LZQ's Tech Blog</span>
-          </div>
-          
-          <!-- 右侧：GitHub + 技术栈 -->
-          <div class="flex items-center gap-4">
-            <a 
-              href="https://github.com/linzhiqin2003" 
-              target="_blank"
-              :class="['flex items-center gap-2 transition-colors', isDarkTheme ? 'text-slate-500 hover:text-violet-400' : 'text-slate-500 hover:text-slate-800']"
-            >
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-              </svg>
-              <span class="hidden sm:inline">GitHub</span>
-            </a>
-            <span class="text-slate-700">·</span>
-            <span class="flex items-center gap-1.5">
-              Built with <span class="text-red-500">❤️</span>
-            </span>
-          </div>
+
+    <!-- Quiet Minimal Footer with Official GitHub Logo -->
+    <footer class="max-w-[1180px] w-full mx-auto px-4 sm:px-6 lg:px-10 pb-10">
+      <div class="pt-6 border-t border-[#ECECEE] flex items-center justify-between text-[12.5px] text-[#8E8E93]">
+        <span>© 2026 LZQ</span>
+        <div class="flex items-center gap-5">
+          <router-link to="/blog" class="hover:text-[#0A0A0A] transition-colors">
+            全部文章
+          </router-link>
+          <a
+            href="https://github.com/linzhiqin2003"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 hover:text-[#0A0A0A] transition-colors"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+            </svg>
+            <span>GitHub</span>
+          </a>
         </div>
       </div>
     </footer>
+
+    <BlogSearchModal
+      :open="searchOpen"
+      :posts="allPosts"
+      @close="searchOpen = false"
+    />
   </div>
 </template>
 
 <style scoped>
-/* Markdown 内容样式 - 暗色主题 */
-.prose-content {
-  font-size: 1.125rem;
-  line-height: 1.8;
-  color: #cbd5e1;
+.blog-shell {
+  font-family: 'Geist', 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* 标题 h1-h6 */
-.prose-content :deep(.md-h1) {
-  font-size: 2rem;
-  font-weight: 700;
-  color: #f1f5f9;
-  margin: 2rem 0 1rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 2px solid rgba(255,255,255,0.1);
+.blog-shell ::selection {
+  background-color: #0a0a0a;
+  color: #ffffff;
 }
 
-.prose-content :deep(.md-h2) {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #e2e8f0;
-  margin: 1.75rem 0 0.75rem;
+.blog-shell button:focus-visible,
+.blog-shell a:focus-visible {
+  outline: 1.5px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-.prose-content :deep(.md-h3) {
-  font-size: 1.25rem;
+/* ====== Editorial Prose Canvas (Gallery White) ====== */
+.prose-canvas {
+  font-size: 16.5px;
+  line-height: 1.82;
+  letter-spacing: -0.004em;
+  color: #1c1c1e;
+  overflow-wrap: break-word;
+}
+
+.prose-canvas :deep(.md-h1) {
+  font-size: 1.75rem;
   font-weight: 600;
-  color: #cbd5e1;
-  margin: 1.5rem 0 0.5rem;
+  letter-spacing: -0.028em;
+  line-height: 1.25;
+  color: #0a0a0a;
+  margin: 2.4em 0 0.85em;
 }
 
-.prose-content :deep(.md-h4) {
-  font-size: 1.125rem;
+.prose-canvas :deep(.md-h2) {
+  font-size: 1.42rem;
   font-weight: 600;
-  color: #a5b4c8;
-  margin: 1.25rem 0 0.5rem;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  color: #0a0a0a;
+  margin: 2.25em 0 0.75em;
+  scroll-margin-top: 84px;
 }
 
-.prose-content :deep(.md-h5) {
+.prose-canvas :deep(.md-h3) {
+  font-size: 1.16rem;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.38;
+  color: #0a0a0a;
+  margin: 1.8em 0 0.6em;
+  scroll-margin-top: 84px;
+}
+
+.prose-canvas :deep(.md-h4),
+.prose-canvas :deep(.md-h5),
+.prose-canvas :deep(.md-h6),
+.prose-canvas :deep(strong) {
+  color: #0a0a0a;
+  font-weight: 600;
+}
+
+.prose-canvas :deep(.md-h4),
+.prose-canvas :deep(.md-h5),
+.prose-canvas :deep(.md-h6) {
   font-size: 1rem;
-  font-weight: 600;
-  color: #94a3b8;
-  margin: 1rem 0 0.5rem;
+  margin: 1.4em 0 0.5em;
 }
 
-.prose-content :deep(.md-h6) {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #64748b;
-  margin: 1rem 0 0.5rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.prose-content :deep(.md-p) {
-  margin: 1rem 0;
-}
-
-.prose-content :deep(.md-link) {
-  color: #a78bfa;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  transition: color 0.2s;
-}
-
-.prose-content :deep(.md-link:hover) {
-  color: #c4b5fd;
-}
-
-/* 图片和 figure */
-.prose-content :deep(.md-img) {
-  max-width: 100%;
-  border-radius: 0.75rem;
-  margin: 1.5rem 0;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
-}
-
-.prose-content :deep(.md-figure) {
-  margin: 1.5rem 0;
-  text-align: center;
-}
-
-.prose-content :deep(.md-figure figcaption) {
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: #64748b;
-  font-style: italic;
-}
-
-/* 列表 */
-.prose-content :deep(.md-ul),
-.prose-content :deep(.md-ol) {
-  margin: 1rem 0;
-  padding-left: 1.5rem;
-}
-
-.prose-content :deep(.md-li) {
-  margin: 0.5rem 0;
-}
-
-.prose-content :deep(.md-ul) {
-  list-style-type: disc;
-}
-
-.prose-content :deep(.md-ol) {
-  list-style-type: decimal;
-}
-
-/* 嵌套列表 */
-.prose-content :deep(.md-ul .md-ul),
-.prose-content :deep(.md-ol .md-ol),
-.prose-content :deep(.md-ul .md-ol),
-.prose-content :deep(.md-ol .md-ul) {
-  margin: 0.25rem 0;
-}
-
-/* 引用 */
-.prose-content :deep(.md-quote) {
-  border-left: 4px solid #8b5cf6;
-  padding: 1rem 1.5rem;
-  margin: 1.5rem 0;
-  background: linear-gradient(to right, rgba(139, 92, 246, 0.1), transparent);
-  color: #94a3b8;
-  font-style: italic;
-  border-radius: 0 0.5rem 0.5rem 0;
-}
-
-.prose-content :deep(.md-quote p) {
-  margin: 0.5rem 0;
-}
-
-.prose-content :deep(.md-quote p:first-child) {
+.prose-canvas :deep(> :first-child) {
   margin-top: 0;
 }
 
-.prose-content :deep(.md-quote p:last-child) {
-  margin-bottom: 0;
+.prose-canvas :deep(.md-p) {
+  margin: 1.15em 0;
 }
 
-/* 水平线 */
-.prose-content :deep(.md-hr) {
+.prose-canvas :deep(.md-link) {
+  color: #0a0a0a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: #a1a1aa;
+  transition: opacity 160ms ease;
+}
+
+.prose-canvas :deep(.md-link:hover) {
+  opacity: 0.62;
+}
+
+.prose-canvas :deep(.md-ul),
+.prose-canvas :deep(.md-ol) {
+  margin: 1.1em 0;
+  padding-left: 1.45rem;
+}
+
+.prose-canvas :deep(.md-ul) {
+  list-style-type: disc;
+}
+
+.prose-canvas :deep(.md-ol) {
+  list-style-type: decimal;
+}
+
+.prose-canvas :deep(.md-li) {
+  margin: 0.45em 0;
+}
+
+.prose-canvas :deep(.md-quote) {
+  border-left: 2px solid #d4d4d8;
+  color: #52525b;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  margin: 1.6em 0;
+}
+
+.prose-canvas :deep(.md-quote p) {
+  margin: 0.45em 0;
+}
+
+.prose-canvas :deep(.md-hr) {
   border: none;
-  border-top: 2px solid rgba(255,255,255,0.1);
-  margin: 2rem 0;
+  border-top: 1px solid #e5e5e5;
+  margin: 2.5rem 0;
 }
 
-/* 行内代码 */
-.prose-content :deep(.inline-code) {
-  background: rgba(139, 92, 246, 0.2);
-  padding: 0.2rem 0.4rem;
+.prose-canvas :deep(.md-img) {
+  max-width: 100%;
+  border-radius: 0.5rem;
+  margin: 1.75rem auto;
+  display: block;
+}
+
+.prose-canvas :deep(.inline-code) {
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.87em;
+  padding: 0.14rem 0.38rem;
   border-radius: 0.25rem;
-  font-family: 'Fira Code', 'Monaco', 'Consolas', monospace;
-  font-size: 0.9em;
-  color: #c4b5fd;
+  background: #f2f2f4;
+  color: #18181b;
 }
 
-/* 代码块 */
-.prose-content :deep(.code-block) {
-  background: #0d0d12;
-  border-radius: 0.75rem;
-  padding: 1.25rem;
-  margin: 1.5rem 0;
+.prose-canvas :deep(.code-shell) {
+  margin: 1.65rem 0;
+  border-radius: 0.625rem;
+  border: 1px solid #e6e6ea;
+  background: #f6f6f8;
+  overflow: hidden;
+}
+
+.prose-canvas :deep(.code-toolbar) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid #e9e9ed;
+  color: #6e6e73;
+  font-size: 12px;
+}
+
+.prose-canvas :deep(.code-lang) {
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: lowercase;
+  letter-spacing: 0.02em;
+}
+
+.prose-canvas :deep(.code-copy-btn) {
+  font-size: 12px;
+  padding: 0.18rem 0.55rem;
+  border-radius: 0.3rem;
+  border: 1px solid #dfdfe4;
+  background: #ffffff;
+  color: #3f3f46;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.prose-canvas :deep(.code-copy-btn:hover) {
+  background: #f0f0f3;
+  color: #0a0a0a;
+}
+
+.prose-canvas :deep(.code-block) {
+  margin: 0;
+  padding: 1rem 1.15rem;
   overflow-x: auto;
-  position: relative;
-  border: 1px solid rgba(255,255,255,0.05);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.22) transparent;
 }
 
-.prose-content :deep(.code-block)::before {
-  content: attr(data-lang);
-  position: absolute;
-  top: 0.5rem;
-  right: 0.75rem;
-  font-size: 0.75rem;
-  color: #4b5563;
-  text-transform: uppercase;
-  font-weight: 500;
+.prose-canvas :deep(.code-block::-webkit-scrollbar) {
+  height: 5px;
+}
+.prose-canvas :deep(.code-block::-webkit-scrollbar-track) {
+  background: transparent;
+}
+.prose-canvas :deep(.code-block::-webkit-scrollbar-thumb) {
+  background: rgba(128, 128, 128, 0.2);
+  border-radius: 999px;
 }
 
-.prose-content :deep(.code-block code) {
-  font-family: 'Fira Code', 'Monaco', 'Consolas', monospace;
-  font-size: 0.9rem;
-  color: #e2e8f0;
-  line-height: 1.7;
+.prose-canvas :deep(.code-block code) {
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86rem;
+  line-height: 1.68;
+  color: #18181b;
   white-space: pre;
   display: block;
 }
 
-/* highlight.js 语法高亮样式 - 暗色主题 */
-.prose-content :deep(.hljs-comment),
-.prose-content :deep(.hljs-quote) {
-  color: #6b7280;
+.prose-canvas :deep(.hljs-comment),
+.prose-canvas :deep(.hljs-quote) {
+  color: #71717a;
   font-style: italic;
 }
-
-.prose-content :deep(.hljs-keyword),
-.prose-content :deep(.hljs-selector-tag),
-.prose-content :deep(.hljs-type) {
-  color: #c792ea;
+.prose-canvas :deep(.hljs-keyword),
+.prose-canvas :deep(.hljs-selector-tag),
+.prose-canvas :deep(.hljs-type) {
+  color: #7c3aed;
+}
+.prose-canvas :deep(.hljs-string),
+.prose-canvas :deep(.hljs-addition) {
+  color: #0f766e;
+}
+.prose-canvas :deep(.hljs-number),
+.prose-canvas :deep(.hljs-literal) {
+  color: #b45309;
+}
+.prose-canvas :deep(.hljs-function),
+.prose-canvas :deep(.hljs-title) {
+  color: #1d4ed8;
+}
+.prose-canvas :deep(.hljs-built_in),
+.prose-canvas :deep(.hljs-attr) {
+  color: #0369a1;
+}
+.prose-canvas :deep(.hljs-deletion) {
+  color: #be123c;
 }
 
-.prose-content :deep(.hljs-string),
-.prose-content :deep(.hljs-template-variable),
-.prose-content :deep(.hljs-addition) {
-  color: #c3e88d;
-}
-
-.prose-content :deep(.hljs-number),
-.prose-content :deep(.hljs-literal),
-.prose-content :deep(.hljs-variable),
-.prose-content :deep(.hljs-template-tag) {
-  color: #f78c6c;
-}
-
-.prose-content :deep(.hljs-function),
-.prose-content :deep(.hljs-title) {
-  color: #82aaff;
-}
-
-.prose-content :deep(.hljs-attribute),
-.prose-content :deep(.hljs-symbol),
-.prose-content :deep(.hljs-bullet) {
-  color: #ffcb6b;
-}
-
-.prose-content :deep(.hljs-built_in),
-.prose-content :deep(.hljs-class .hljs-title) {
-  color: #89ddff;
-}
-
-.prose-content :deep(.hljs-deletion) {
-  color: #ff5370;
-}
-
-.prose-content :deep(.hljs-meta) {
-  color: #f78c6c;
-}
-
-.prose-content :deep(.hljs-emphasis) {
-  font-style: italic;
-}
-
-.prose-content :deep(.hljs-strong) {
-  font-weight: bold;
-}
-
-/* 粗体和斜体 */
-.prose-content :deep(strong) {
-  color: #f1f5f9;
-  font-weight: 600;
-}
-
-.prose-content :deep(em) {
-  font-style: italic;
-}
-
-/* 表格 */
-.prose-content :deep(.md-table-wrapper) {
+.prose-canvas :deep(.md-table-wrapper) {
   overflow-x: auto;
-  margin: 1.5rem 0;
-  border-radius: 0.5rem;
+  margin: 1.75rem 0;
 }
 
-.prose-content :deep(.md-table) {
+.prose-canvas :deep(.md-table) {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
 }
 
-.prose-content :deep(.md-table th),
-.prose-content :deep(.md-table td) {
-  padding: 0.75rem 1rem;
-  border: 1px solid rgba(255,255,255,0.1);
+.prose-canvas :deep(.md-table th),
+.prose-canvas :deep(.md-table td) {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid #e5e5e5;
   text-align: left;
 }
 
-.prose-content :deep(.md-table th) {
-  background: rgba(139, 92, 246, 0.1);
-  color: #e2e8f0;
+.prose-canvas :deep(.md-table th) {
   font-weight: 600;
+  color: #0a0a0a;
+  border-bottom-color: #d4d4d8;
 }
 
-.prose-content :deep(.md-table tr:hover) {
-  background: rgba(255,255,255,0.02);
-}
-
-/* 删除线 */
-.prose-content :deep(del) {
-  color: #64748b;
-  text-decoration: line-through;
-}
-
-/* 任务列表 */
-.prose-content :deep(.task-list-item) {
-  list-style: none;
-  margin-left: -1.5rem;
-  padding-left: 1.5rem;
-}
-
-.prose-content :deep(.task-list-item input) {
-  margin-right: 0.5rem;
-}
-
-/* ====== 亮色模式覆盖 ====== */
-.prose-light :deep(.md-h1),
-.prose-light :deep(.md-h2),
-.prose-light :deep(.md-h3),
-.prose-light :deep(.md-h4) {
-  color: #1e293b;
-}
-
-.prose-light :deep(.md-p) {
-  color: #334155;
-}
-
-.prose-light :deep(.md-li) {
-  color: #334155;
-}
-
-.prose-light :deep(.md-quote) {
-  border-left-color: #d97706;
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.prose-light :deep(.md-link) {
-  color: #6d28d9;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: #6d28d920;
-}
-
-.prose-light :deep(.md-link:hover) {
-  color: #5b21b6;
-  text-decoration-color: #5b21b6;
-}
-
-.prose-light :deep(strong) {
-  color: #1e293b;
-}
-
-.prose-light :deep(em) {
-  color: #334155;
-}
-
-.prose-light :deep(.inline-code) {
-  background: rgba(139, 92, 246, 0.12);
-  color: #5b21b6;
-  padding: 0.2rem 0.45rem;
-  font-weight: 500;
-}
-
-.prose-light :deep(.code-block) {
-  background: #1e1e2e;
-  border: 1px solid #e2e8f0;
-}
-
-.prose-light :deep(.md-table th) {
-  background: #f5f0e0;
-  color: #1e293b;
-}
-
-.prose-light :deep(.md-table td) {
-  border-color: #e2e8f0;
-  color: #334155;
-}
-
-.prose-light :deep(.md-table tr:hover) {
-  background: #faf8f0;
-}
-
-.prose-light :deep(.md-hr) {
-  border-color: #e2e8f0;
-}
-
-.prose-light :deep(del) {
-  color: #94a3b8;
-}
-
-/* 纸质纹理 */
-.paper-texture {
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
-  background-color: #fcfbf7;
+@media (max-width: 640px) {
+  .prose-canvas {
+    font-size: 15.5px;
+    line-height: 1.78;
+  }
 }
 </style>
